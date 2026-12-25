@@ -25,6 +25,9 @@ import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.PathNavigationRegion;
+import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -95,7 +98,29 @@ public class LongMan extends PathfinderMob {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        return new GroundPathNavigation(this, level);
+        return new LongNavigation(this, level);
+    }
+
+    /** Path finding treats him as a short creature, so it plans through doors and low gaps; the real size is bent to fit. */
+    private static final class LongNavigation extends GroundPathNavigation {
+        LongNavigation(net.minecraft.world.entity.Mob mob, Level level) {
+            super(mob, level);
+        }
+
+        @Override
+        protected PathFinder createPathFinder(int maxVisitedNodes) {
+            this.nodeEvaluator = new ShortEvaluator();
+            this.nodeEvaluator.setCanPassDoors(true);
+            return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
+        }
+    }
+
+    private static final class ShortEvaluator extends WalkNodeEvaluator {
+        @Override
+        public void prepare(PathNavigationRegion region, net.minecraft.world.entity.Mob mob) {
+            super.prepare(region, mob);
+            this.entityHeight = 1;
+        }
     }
 
     // ------------------------------------------------------------------ data and size
@@ -131,12 +156,6 @@ public class LongMan extends PathfinderMob {
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
         return dimensions.height * 0.94F;
-    }
-
-    /** Path finding treats him as a short creature, so it plans through doors and low gaps; the real size is bent to fit. */
-    @Override
-    public float getBbHeight() {
-        return 0.9F;
     }
 
     @Override
