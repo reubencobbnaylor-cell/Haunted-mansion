@@ -1,0 +1,104 @@
+package com.hollowmanor;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.RenderPlayerEvent;
+import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.joml.Quaternionf;
+
+/** What the haunted and the hidden see: players hanging or collapsed, the upside-down view, and the hiding screen. */
+@Mod.EventBusSubscriber(modid = HollowManor.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+public final class ClientEffects {
+    private static boolean posePushed = false;
+
+    private ClientEffects() {
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderPre(RenderPlayerEvent.Pre event) {
+        Player p = event.getEntity();
+        boolean hang = p.hasEffect(Registry.HANGING.get());
+        MobEffectInstance col = p.getEffect(Registry.COLLAPSED.get());
+        if (!hang && col == null) {
+            return;
+        }
+        PoseStack ps = event.getPoseStack();
+        ps.pushPose();
+        posePushed = true;
+        if (hang) {
+            float sway = Mth.sin((p.tickCount + event.getPartialTick()) * 0.12F) * 0.06F;
+            ps.translate(0.0, 0.9, 0.0);
+            ps.mulPose(new Quaternionf().rotationZ((float) Math.PI + sway));
+            ps.translate(0.0, -0.9, 0.0);
+        } else {
+            // flat on the face, then back up
+            float left = col.getDuration() - event.getPartialTick();
+            float t = 42.0F - left;
+            float k = t < 8.0F ? ease(t / 8.0F) : (left < 12.0F ? ease(left / 12.0F) : 1.0F);
+            float yaw = (float) Math.toRadians(Mth.rotLerp(event.getPartialTick(), p.yBodyRotO, p.yBodyRot));
+            float fx = -Mth.sin(yaw);
+            float fz = Mth.cos(yaw);
+            ps.mulPose(new Quaternionf().rotationAxis(1.5F * k, fz, 0.0F, -fx));
+        }
+    }
+
+    private static float ease(float x) {
+        x = Mth.clamp(x, 0.0F, 1.0F);
+        return x * x * (3.0F - 2.0F * x);
+    }
+
+    @SubscribeEvent
+    public static void onRenderPost(RenderPlayerEvent.Post event) {
+        if (posePushed) {
+            event.getPoseStack().popPose();
+            posePushed = false;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCamera(ViewportEvent.ComputeCameraAngles event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) {
+            return;
+        }
+        if (p.hasEffect(Registry.HANGING.get())) {
+            event.setRoll(180.0F + Mth.sin(p.tickCount * 0.12F) * 3.0F);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onGui(RenderGuiEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.options.hideGui || !(p.getVehicle() instanceof HideSeat seat)) {
+            return;
+        }
+        GuiGraphics g = event.getGuiGraphics();
+        int w = event.getWindow().getGuiScaledWidth();
+        int h = event.getWindow().getGuiScaledHeight();
+        int dark = 0xE6000000;
+        if (seat.kind() == 1) {
+            // inside a closet: a thin slit between the doors
+            int slitTop = (int) (h * 0.46F);
+            int slitBottom = (int) (h * 0.54F);
+            g.fill(0, 0, w, slitTop, dark);
+            g.fill(0, slitBottom, w, h, dark);
+            g.fill(0, slitTop, (int) (w * 0.3F), slitBottom, dark);
+            g.fill((int) (w * 0.7F), slitTop, w, slitBottom, dark);
+        } else {
+            // under a bed: the room seen low along the floor
+            g.fill(0, 0, w, (int) (h * 0.5F), dark);
+            g.fill(0, (int) (h * 0.93F), w, h, dark);
+        }
+    }
+}

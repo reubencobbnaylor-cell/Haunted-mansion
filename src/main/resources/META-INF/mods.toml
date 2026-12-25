@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="hollowmanor"
+version="${file.jarVersion}"
+displayName="Hollow Manor"
+description='''
+An abandoned mansion, a seven block tall man, and a haunting that gets worse.
+Put the mod on the server too if you play multiplayer.
+'''
+
+[[dependencies.hollowmanor]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.hollowmanor]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"

@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "PTP",
+  "PDP",
+  "PDP"
+ ],
+ "key": {
+  "P": {
+   "tag": "minecraft:planks"
+  },
+  "T": {
+   "tag": "minecraft:wooden_trapdoors"
+  },
+  "D": {
+   "tag": "minecraft:wooden_doors"
+  }
+ },
+ "result": {
+  "item": "hollowmanor:closet",
+  "count": 1
+ }
+}

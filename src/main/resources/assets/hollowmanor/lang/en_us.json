@@ -1,0 +1,22 @@
+{
+ "block.hollowmanor.closet": "Closet",
+ "item.hollowmanor.closet": "Closet",
+ "block.hollowmanor.manor_marker": "Old Planks",
+ "item.hollowmanor.dead_rat": "Dead Rat",
+ "item.hollowmanor.window_spider": "Window Spider",
+ "entity.hollowmanor.long_man": "The Long Man",
+ "entity.hollowmanor.hide_seat": "Hiding Place",
+ "effect.hollowmanor.haunted": "Haunted",
+ "effect.hollowmanor.hanging": "Hanging",
+ "effect.hollowmanor.collapsed": "Collapsed",
+ "subtitles.hollowmanor.creak": "Floorboards creak",
+ "subtitles.hollowmanor.whisper": "Someone whispers",
+ "subtitles.hollowmanor.cry": "Someone cries",
+ "subtitles.hollowmanor.drone": "A low hum",
+ "subtitles.hollowmanor.scratch": "Scratching",
+ "subtitles.hollowmanor.heartbeat": "Heartbeat",
+ "subtitles.hollowmanor.step": "Heavy footsteps",
+ "subtitles.hollowmanor.groan": "A deep groan",
+ "subtitles.hollowmanor.knock": "Knocking",
+ "subtitles.hollowmanor.screech": "A screech"
+}

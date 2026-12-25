@@ -1,0 +1,62 @@
+{
+ "creak": {
+  "sounds": [
+   "hollowmanor:creak"
+  ],
+  "subtitle": "subtitles.hollowmanor.creak"
+ },
+ "whisper": {
+  "sounds": [
+   "hollowmanor:whisper"
+  ],
+  "subtitle": "subtitles.hollowmanor.whisper"
+ },
+ "cry": {
+  "sounds": [
+   "hollowmanor:cry"
+  ],
+  "subtitle": "subtitles.hollowmanor.cry"
+ },
+ "drone": {
+  "sounds": [
+   "hollowmanor:drone"
+  ],
+  "subtitle": "subtitles.hollowmanor.drone"
+ },
+ "scratch": {
+  "sounds": [
+   "hollowmanor:scratch"
+  ],
+  "subtitle": "subtitles.hollowmanor.scratch"
+ },
+ "heartbeat": {
+  "sounds": [
+   "hollowmanor:heartbeat"
+  ],
+  "subtitle": "subtitles.hollowmanor.heartbeat"
+ },
+ "step": {
+  "sounds": [
+   "hollowmanor:step"
+  ],
+  "subtitle": "subtitles.hollowmanor.step"
+ },
+ "groan": {
+  "sounds": [
+   "hollowmanor:groan"
+  ],
+  "subtitle": "subtitles.hollowmanor.groan"
+ },
+ "knock": {
+  "sounds": [
+   "hollowmanor:knock"
+  ],
+  "subtitle": "subtitles.hollowmanor.knock"
+ },
+ "screech": {
+  "sounds": [
+   "hollowmanor:screech"
+  ],
+  "subtitle": "subtitles.hollowmanor.screech"
+ }
+}

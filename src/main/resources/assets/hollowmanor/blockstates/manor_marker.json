@@ -1,0 +1,10 @@
+{
+ "variants": {
+  "kind=0": {
+   "model": "hollowmanor:block/manor_marker"
+  },
+  "kind=1": {
+   "model": "hollowmanor:block/manor_marker"
+  }
+ }
+}

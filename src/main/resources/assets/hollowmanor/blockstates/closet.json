@@ -1,0 +1,94 @@
+{
+ "variants": {
+  "facing=north,right=false,row=0": {
+   "model": "hollowmanor:block/closet_0_left"
+  },
+  "facing=north,right=true,row=0": {
+   "model": "hollowmanor:block/closet_0_right"
+  },
+  "facing=north,right=false,row=1": {
+   "model": "hollowmanor:block/closet_1_left"
+  },
+  "facing=north,right=true,row=1": {
+   "model": "hollowmanor:block/closet_1_right"
+  },
+  "facing=north,right=false,row=2": {
+   "model": "hollowmanor:block/closet_2_left"
+  },
+  "facing=north,right=true,row=2": {
+   "model": "hollowmanor:block/closet_2_right"
+  },
+  "facing=east,right=false,row=0": {
+   "model": "hollowmanor:block/closet_0_left",
+   "y": 90
+  },
+  "facing=east,right=true,row=0": {
+   "model": "hollowmanor:block/closet_0_right",
+   "y": 90
+  },
+  "facing=east,right=false,row=1": {
+   "model": "hollowmanor:block/closet_1_left",
+   "y": 90
+  },
+  "facing=east,right=true,row=1": {
+   "model": "hollowmanor:block/closet_1_right",
+   "y": 90
+  },
+  "facing=east,right=false,row=2": {
+   "model": "hollowmanor:block/closet_2_left",
+   "y": 90
+  },
+  "facing=east,right=true,row=2": {
+   "model": "hollowmanor:block/closet_2_right",
+   "y": 90
+  },
+  "facing=south,right=false,row=0": {
+   "model": "hollowmanor:block/closet_0_left",
+   "y": 180
+  },
+  "facing=south,right=true,row=0": {
+   "model": "hollowmanor:block/closet_0_right",
+   "y": 180
+  },
+  "facing=south,right=false,row=1": {
+   "model": "hollowmanor:block/closet_1_left",
+   "y": 180
+  },
+  "facing=south,right=true,row=1": {
+   "model": "hollowmanor:block/closet_1_right",
+   "y": 180
+  },
+  "facing=south,right=false,row=2": {
+   "model": "hollowmanor:block/closet_2_left",
+   "y": 180
+  },
+  "facing=south,right=true,row=2": {
+   "model": "hollowmanor:block/closet_2_right",
+   "y": 180
+  },
+  "facing=west,right=false,row=0": {
+   "model": "hollowmanor:block/closet_0_left",
+   "y": 270
+  },
+  "facing=west,right=true,row=0": {
+   "model": "hollowmanor:block/closet_0_right",
+   "y": 270
+  },
+  "facing=west,right=false,row=1": {
+   "model": "hollowmanor:block/closet_1_left",
+   "y": 270
+  },
+  "facing=west,right=true,row=1": {
+   "model": "hollowmanor:block/closet_1_right",
+   "y": 270
+  },
+  "facing=west,right=false,row=2": {
+   "model": "hollowmanor:block/closet_2_left",
+   "y": 270
+  },
+  "facing=west,right=true,row=2": {
+   "model": "hollowmanor:block/closet_2_right",
+   "y": 270
+  }
+ }
+}
