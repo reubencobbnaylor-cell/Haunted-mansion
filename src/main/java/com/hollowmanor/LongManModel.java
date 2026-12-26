@@ -22,12 +22,13 @@ public class LongManModel extends EntityModel<LongMan> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(new ResourceLocation(HollowManor.MODID, "long_man"), "main");
 
     // pixel sizes (kept in step with the texture)
-    static final float THIGH = 24, SHIN = 22, FOOT = 2, UPPER = 30, FORE = 34, HAND = 6, CLAW = 9, TORSO = 36, NECK = 10, HEAD = 16;
+    static final float THIGH = 24, SHIN = 22, FOOT = 2, UPPER = 30, FORE = 34, HAND = 6, CLAW = 9, TORSO = 36, NECK = 12, HEAD = 16;
     static final float HIP_Y = THIGH + SHIN + FOOT;   // 48
 
-    private final ModelPart root, hips, torso, neck, head;
+    private final ModelPart root, hips, torso, neck, head, jaw;
     private final ModelPart[] arm = new ModelPart[2], fore = new ModelPart[2], hand = new ModelPart[2];
     private final ModelPart[][] claws = new ModelPart[2][4];
+    private final ModelPart[][] tips = new ModelPart[2][4];
     private final ModelPart[] thigh = new ModelPart[2], shin = new ModelPart[2], foot = new ModelPart[2];
 
     public LongManModel(ModelPart r) {
@@ -36,6 +37,7 @@ public class LongManModel extends EntityModel<LongMan> {
         torso = hips.getChild("torso");
         neck = torso.getChild("neck");
         head = neck.getChild("head");
+        jaw = head.getChild("jaw");
         for (int s = 0; s < 2; s++) {
             String n = s == 0 ? "L" : "R";
             arm[s] = torso.getChild("arm" + n);
@@ -43,6 +45,7 @@ public class LongManModel extends EntityModel<LongMan> {
             hand[s] = fore[s].getChild("hand");
             for (int c = 0; c < 4; c++) {
                 claws[s][c] = hand[s].getChild("claw" + c);
+                tips[s][c] = claws[s][c].getChild("tip");
             }
             thigh[s] = hips.getChild("leg" + n);
             shin[s] = thigh[s].getChild("shin");
@@ -55,31 +58,43 @@ public class LongManModel extends EntityModel<LongMan> {
         PartDefinition root = mesh.getRoot();
         PartDefinition hips = root.addOrReplaceChild("hips", CubeListBuilder.create(), PartPose.offset(0, 24 - HIP_Y, 0));
         PartDefinition torso = hips.addOrReplaceChild("torso",
-                CubeListBuilder.create().texOffs(0, 0).addBox(-5, -36, -3, 10, 36, 6), PartPose.ZERO);
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4, -36, -2.5F, 8, 36, 5)
+                        // the tie, and a row of bones pushing out through the back of the jacket
+                        .texOffs(64, 20).addBox(-0.5F, -33, -3.5F, 1, 14, 1)
+                        .texOffs(72, 20).addBox(-1, -31, 2.5F, 2, 2, 2)
+                        .texOffs(72, 20).addBox(-1, -25, 2.5F, 2, 2, 2)
+                        .texOffs(72, 20).addBox(-1, -19, 2.5F, 2, 2, 2)
+                        .texOffs(72, 20).addBox(-1, -13, 2.5F, 2, 2, 2)
+                        .texOffs(72, 20).addBox(-1, -7, 2.5F, 2, 2, 2),
+                PartPose.ZERO);
         PartDefinition neck = torso.addOrReplaceChild("neck",
-                CubeListBuilder.create().texOffs(64, 0).addBox(-2, -10, -2, 4, 10, 4), PartPose.offset(0, -36, 0));
-        neck.addOrReplaceChild("head",
-                CubeListBuilder.create().texOffs(32, 0).addBox(-4, -16, -4, 8, 16, 8), PartPose.offset(0, -10, 0));
+                CubeListBuilder.create().texOffs(64, 0).addBox(-1.5F, -12, -1.5F, 3, 12, 3), PartPose.offset(0, -36, 0));
+        PartDefinition head = neck.addOrReplaceChild("head",
+                CubeListBuilder.create().texOffs(32, 0).addBox(-3.5F, -16, -3.5F, 7, 10, 7), PartPose.offset(0, -12, 0));
+        head.addOrReplaceChild("jaw",
+                CubeListBuilder.create().texOffs(32, 18).addBox(-2.5F, 0, -2.5F, 5, 6, 5), PartPose.offset(0, -6, 0));
         for (int s = 0; s < 2; s++) {
             String n = s == 0 ? "L" : "R";
-            float x = s == 0 ? 6.5F : -6.5F;
+            float x = s == 0 ? 5.5F : -5.5F;
             PartDefinition a = torso.addOrReplaceChild("arm" + n,
-                    CubeListBuilder.create().texOffs(84, 0).addBox(-1.5F, 0, -1.5F, 3, 30, 3), PartPose.offset(x, -34, 0));
+                    CubeListBuilder.create().texOffs(84, 0).addBox(-1, 0, -1, 2, 30, 2), PartPose.offset(x, -34, 0));
             PartDefinition f = a.addOrReplaceChild("fore",
                     CubeListBuilder.create().texOffs(100, 0).addBox(-1, 0, -1, 2, 34, 2), PartPose.offset(0, 30, 0));
             PartDefinition h = f.addOrReplaceChild("hand",
-                    CubeListBuilder.create().texOffs(110, 0).addBox(-1.5F, 0, -2, 3, 6, 4), PartPose.offset(0, 34, 0));
+                    CubeListBuilder.create().texOffs(110, 0).addBox(-1.5F, 0, -1.5F, 3, 6, 3), PartPose.offset(0, 34, 0));
             for (int c = 0; c < 4; c++) {
-                h.addOrReplaceChild("claw" + c, CubeListBuilder.create().texOffs(110, 12).addBox(-0.5F, 0, -0.5F, 1, 9, 1),
-                        PartPose.offset(-1.05F + c * 0.7F, 6, c % 2 == 0 ? -1.0F : 0.6F));
+                PartDefinition cl = h.addOrReplaceChild("claw" + c, CubeListBuilder.create().texOffs(110, 12).addBox(-0.5F, 0, -0.5F, 1, 7, 1),
+                        PartPose.offset(-1.05F + c * 0.7F, 6, c % 2 == 0 ? -0.8F : 0.6F));
+                cl.addOrReplaceChild("tip", CubeListBuilder.create().texOffs(118, 12).addBox(-0.5F, 0, -0.5F, 1, 6, 1),
+                        PartPose.offset(0, 7, 0));
             }
-            float lx = s == 0 ? 2.8F : -2.8F;
+            float lx = s == 0 ? 2.5F : -2.5F;
             PartDefinition t = hips.addOrReplaceChild("leg" + n,
-                    CubeListBuilder.create().texOffs(0, 44).addBox(-2, 0, -2, 4, 24, 4), PartPose.offset(lx, 0, 0));
+                    CubeListBuilder.create().texOffs(0, 44).addBox(-1.5F, 0, -1.5F, 3, 24, 3), PartPose.offset(lx, 0, 0));
             PartDefinition sh = t.addOrReplaceChild("shin",
-                    CubeListBuilder.create().texOffs(20, 44).addBox(-1.5F, 0, -1.5F, 3, 22, 3), PartPose.offset(0, 24, 0));
+                    CubeListBuilder.create().texOffs(20, 44).addBox(-1, 0, -1, 2, 22, 2), PartPose.offset(0, 24, 0));
             sh.addOrReplaceChild("foot",
-                    CubeListBuilder.create().texOffs(34, 44).addBox(-2, 0, -5, 4, 2, 8), PartPose.offset(0, 22, 0));
+                    CubeListBuilder.create().texOffs(34, 44).addBox(-1.5F, 0, -5, 3, 2, 8), PartPose.offset(0, 22, 0));
         }
         return LayerDefinition.create(mesh, 128, 128);
     }
@@ -169,7 +184,7 @@ public class LongManModel extends EntityModel<LongMan> {
         float reachUp = TORSO + NECK + HEAD;
         float theta = (float) Math.acos(Mth.clamp((cap - hipsY) / reachUp, 0.0F, 1.0F));
         theta = Mth.clamp(theta + P[13], 0.0F, 1.5F);
-        theta = Mth.lerp(sit, theta, 0.75F + P[13] * 0.4F);
+        theta = Mth.lerp(sit, theta, 0.5F + P[13] * 0.4F);
         // a tremble while he cries, a slow breath otherwise
         theta += Mth.sin(t * 0.9F) * 0.025F * wCry + Mth.sin(t * 0.07F) * 0.012F * P[11];
 
@@ -188,6 +203,15 @@ public class LongManModel extends EntityModel<LongMan> {
         head.zRot = P[7] + Mth.sin(t * 0.03F) * 0.04F * P[11];
         head.xRot -= Mth.sin(t * 0.9F) * 0.03F * wCry;
         head.yRot += Mth.sin(t * 0.045F + 1.0F) * 0.5F * wPeek;
+
+        // ---- jaw: it drops away from the skull; wide when he cries, hunts or grabs
+        float open = 0.1F + 0.04F * Mth.sin(t * 0.04F)
+                + 0.55F * wCry * (0.5F + 0.5F * Mth.sin(t * 0.9F))
+                + 0.95F * wChase + 0.8F * e.weights[LongMan.GRAB] + 0.3F * e.weights[LongMan.RISE]
+                + 0.25F * e.weights[LongMan.WATCH] + 0.35F * wPeek + 0.4F * e.weights[LongMan.SEARCH];
+        open = Mth.clamp(open, 0.0F, 1.0F);
+        jaw.y = -6.0F + 5.0F * open;
+        jaw.xRot = 0.2F * open;
 
         // ---- legs: two-bone IK to feet that swing and lift while he walks
         float stride = 13.0F * amt;
@@ -254,6 +278,7 @@ public class LongManModel extends EntityModel<LongMan> {
                 float tw = Mth.sin(t * 0.11F + c * 1.3F + s) * 0.08F;
                 claws[s][c].zRot = (c - 1.5F) * 0.22F * spread + tw * 0.5F;
                 claws[s][c].xRot = -0.25F - spread * 0.25F + tw + (e.state() == LongMan.GRAB ? -0.2F : 0.0F);
+                tips[s][c].xRot = 0.55F + 0.35F * spread + Mth.sin(t * 0.13F + c * 1.9F + s) * 0.18F + (e.state() == LongMan.GRAB ? 0.5F : 0.0F);
             }
         }
     }

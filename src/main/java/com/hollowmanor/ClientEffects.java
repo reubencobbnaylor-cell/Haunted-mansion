@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -74,6 +75,29 @@ public final class ClientEffects {
         if (p.hasEffect(Registry.HANGING.get())) {
             event.setRoll(180.0F + Mth.sin(p.tickCount * 0.12F) * 3.0F);
         }
+    }
+
+    /** Opening the inventory: a clear note in the corner that you are haunted, and how badly. */
+    @SubscribeEvent
+    public static void onInventory(ScreenEvent.Render.Post event) {
+        if (!(event.getScreen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen)) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null) {
+            return;
+        }
+        MobEffectInstance e = p.getEffect(Registry.HAUNTED.get());
+        if (e == null) {
+            return;
+        }
+        String[] names = {"uneasy", "watched", "followed", "hunted", "doomed"};
+        String text = "You are haunted: " + names[Mth.clamp(e.getAmplifier(), 0, 4)];
+        GuiGraphics g = event.getGuiGraphics();
+        int w = mc.font.width(text);
+        g.fill(4, 4, 12 + w, 18, 0xAA000000);
+        g.drawString(mc.font, text, 8, 7, 0xFFB070E0, true);
     }
 
     @SubscribeEvent

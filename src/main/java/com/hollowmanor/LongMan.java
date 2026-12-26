@@ -15,6 +15,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
@@ -260,6 +262,15 @@ public class LongMan extends PathfinderMob {
         home = pos;
     }
 
+    public void faceYaw(float y) {
+        setYRot(y);
+        yRotO = y;
+        yBodyRot = y;
+        yBodyRotO = y;
+        yHeadRot = y;
+        yHeadRotO = y;
+    }
+
     public boolean isCrying() {
         return state() == CRY;
     }
@@ -438,14 +449,33 @@ public class LongMan extends PathfinderMob {
         yHeadRot = yaw;
     }
 
+    /** True when the player's crosshair is on him or close to him: a ray against his body box, grown a little. */
     private boolean lookedAtBy(ServerPlayer p) {
+        Vec3 eye = p.getEyePosition();
         Vec3 view = p.getViewVector(1.0F);
-        Vec3 to = new Vec3(getX() - p.getX(), getY() + bodyHeight() * 0.85 - p.getEyeY(), getZ() - p.getZ());
-        double len = to.length();
-        if (len < 1.0E-3) {
-            return true;
+        AABB box = getBoundingBox().inflate(0.9, 0.3, 0.9);
+        Vec3 end = eye.add(view.scale(80.0));
+        boolean onBody = box.contains(eye) || box.clip(eye, end).isPresent();
+        if (!onBody) {
+            // or looking towards his head from far away
+            Vec3 to = new Vec3(getX() - p.getX(), getY() + bodyHeight() * 0.9 - p.getEyeY(), getZ() - p.getZ());
+            double len = to.length();
+            if (len < 1.0E-3 || view.dot(to.scale(1.0 / len)) < 0.985) {
+                return false;
+            }
         }
-        return view.dot(to.scale(1.0 / len)) > 0.96 && p.hasLineOfSight(this);
+        return p.hasLineOfSight(this);
+    }
+
+    /** What happens the moment he is looked at: a sting, a flash of darkness, and he snaps his head round. */
+    private void reactToStare(ServerPlayer p) {
+        if (lookedTicks == 12) {
+            p.playNotifySound(Registry.SCREECH.get(), SoundSource.HOSTILE, 0.8F, 0.6F);
+            p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 50, 0, false, false, false));
+        }
+        if (lookedTicks == 40) {
+            p.playNotifySound(Registry.HEARTBEAT.get(), SoundSource.HOSTILE, 1.2F, 1.0F);
+        }
     }
 
     public void vanish() {
@@ -488,8 +518,11 @@ public class LongMan extends PathfinderMob {
         lookAtPlayer(p);
         if (lookedAtBy(p)) {
             lookedTicks++;
+            reactToStare(p);
+        } else if (lookedTicks > 0 && tickCount % 4 == 0) {
+            lookedTicks--;
         }
-        if (distanceTo(p) < 16.0F || lookedTicks > 90 || stateTicks > 700) {
+        if (distanceTo(p) < 16.0F || lookedTicks > 70 || stateTicks > 700) {
             vanish();
         }
     }
@@ -509,15 +542,17 @@ public class LongMan extends PathfinderMob {
         double dist = distanceTo(p);
         if (seen) {
             lookedTicks++;
+            reactToStare(p);
             getNavigation().stop();
-        } else if (dist > 17.0) {
+        } else if (dist > 11.0) {
+            // he only moves while nobody looks, and quicker the longer he has been seen
             if (tickCount % 10 == 0) {
-                walkTo(p.getX(), p.getY(), p.getZ(), 0.9);
+                walkTo(p.getX(), p.getY(), p.getZ(), 1.1);
             }
         } else {
             getNavigation().stop();
         }
-        if (dist < 12.0 || lookedTicks > 100 || stateTicks > 1000) {
+        if (dist < 10.0 || lookedTicks > 100 || stateTicks > 1000) {
             vanish();
         }
     }

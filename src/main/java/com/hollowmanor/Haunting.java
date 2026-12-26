@@ -48,7 +48,7 @@ import java.util.UUID;
  * and every few of those a main event. It gets worse over time (the effect level goes up).
  */
 public class Haunting {
-    static final int ENTER_TICKS = 3 * 60 * 20;
+    static final int ENTER_TICKS = 60 * 20;
     static final int EFFECT_TICKS = 20 * 60 * 20;
 
     private static final class St {
@@ -269,6 +269,7 @@ public class Haunting {
             if (until == null || sp.server.getTickCount() > until) {
                 LongMan m = LongMan.spawn(level, info.cryPos, LongMan.CRY, null);
                 m.setHome(info.cryPos);
+                m.faceYaw(info.cryYaw);
                 CRY_COOLDOWN.put(key, sp.server.getTickCount() + 20L * 60 * 5);
             }
             return;

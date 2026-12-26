@@ -26,6 +26,7 @@ public final class Mansion {
         public Direction doorFacing;    // the way the door faces: outside
         public Vec3 cryPos;             // where the crying man sits (on the bed)
         public int cryFloorY;
+        public float cryYaw;            // the way he faces while sitting: along the bed, towards the foot
     }
 
     private static final Map<String, Info> CACHE = new HashMap<>();
@@ -66,6 +67,8 @@ public final class Mansion {
                             info.frontDoor = findDoorBelow(level, m.immutable());
                         } else {
                             info.cryPos = bedCenter(level, m.above());
+                            Direction toFoot = lastBedDir.getOpposite();
+                            info.cryYaw = (float) (Math.atan2(-toFoot.getStepX(), toFoot.getStepZ()) * (180.0D / Math.PI));
                         }
                     }
                 }
@@ -92,6 +95,8 @@ public final class Mansion {
         return marker.below(3);
     }
 
+    private static Direction lastBedDir = Direction.EAST;
+
     private static Vec3 bedCenter(ServerLevel level, BlockPos foot) {
         BlockState s = level.getBlockState(foot);
         double x = foot.getX() + 0.5;
@@ -102,6 +107,7 @@ public final class Mansion {
                 if (n.getBlock() instanceof BedBlock && n.getValue(BedBlock.PART) == BedPart.HEAD) {
                     x += d.getStepX() * 0.5;
                     z += d.getStepZ() * 0.5;
+                    lastBedDir = d;
                 }
             }
         }
