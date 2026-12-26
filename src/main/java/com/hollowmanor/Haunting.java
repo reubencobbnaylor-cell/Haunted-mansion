@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -20,7 +21,10 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -36,7 +40,9 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,17 +55,20 @@ import java.util.UUID;
  */
 public class Haunting {
     static final int ENTER_TICKS = 60 * 20;
-    static final int EFFECT_TICKS = 20 * 60 * 20;
+    static final int EFFECT_TICKS = -1;      // infinite: once haunted, always haunted
 
     private static final class St {
         int inside = 0;          // ticks spent indoors in the mansion
         int hauntSecs = 0;
-        int nextMinor = 40;      // seconds
+        int nextMinor = 20;      // seconds
         int minors = 0;
-        int mainAfter = 3;
+        int mainAfter = 1;
         int mains = 0;
         long busyUntil = 0;
         int cryTimer = 100;
+        ArrayDeque<String> recent = new ArrayDeque<>();
+        String lastMain = "";
+        String lastMain2 = "";
         Vec3 lastPos = Vec3.ZERO;
         boolean indoor = false;
     }
@@ -113,6 +122,17 @@ public class Haunting {
     }
 
     @SubscribeEvent
+    public void onClone(PlayerEvent.Clone event) {
+        CompoundTag o = event.getOriginal().getPersistentData();
+        CompoundTag n = event.getEntity().getPersistentData();
+        for (String k : new String[]{"hm_haunted", "hm_amp", "hm_dx", "hm_dy", "hm_dz", "hm_df", "hm_dim", "hm_inside"}) {
+            if (o.contains(k)) {
+                n.put(k, o.get(k).copy());
+            }
+        }
+    }
+
+    @SubscribeEvent
     public void onDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
             FROZEN.remove(sp.getUUID());
@@ -150,6 +170,10 @@ public class Haunting {
             return;
         }
         int a = amp(sp);
+        if (a < 0 && sp.getPersistentData().getBoolean("hm_haunted")) {
+            a = Math.max(0, sp.getPersistentData().getInt("hm_amp"));       // it comes back after death or milk
+            sp.addEffect(new MobEffectInstance(Registry.HAUNTED.get(), EFFECT_TICKS, a, false, true, true));
+        }
         boolean haunted = a >= 0;
 
         if (indoor) {
@@ -176,21 +200,20 @@ public class Haunting {
                 sp.addEffect(new MobEffectInstance(Registry.HAUNTED.get(), EFFECT_TICKS, a, false, true, true));
                 sp.displayClientMessage(Component.literal("\u00a78It is getting closer."), true);
             }
-            MobEffectInstance e = sp.getEffect(Registry.HAUNTED.get());
-            if (e != null && e.getDuration() < 6000 && indoor) {
-                sp.addEffect(new MobEffectInstance(Registry.HAUNTED.get(), EFFECT_TICKS, a, false, true, true));
-            }
+            sp.getPersistentData().putBoolean("hm_haunted", true);
+            sp.getPersistentData().putInt("hm_amp", a);
             long now = sp.server.getTickCount();
             if (now >= st.busyUntil && !sp.isDeadOrDying()) {
                 st.nextMinor--;
                 if (st.nextMinor <= 0) {
-                    st.nextMinor = Math.max(10, (int) ((50 - 9 * a) * (0.7 + R.nextDouble() * 0.6)));
-                    minorHaunt(sp, a);
-                    st.minors++;
+                    st.nextMinor = Math.max(15, (int) ((55 - 8 * a) * (0.7 + R.nextDouble() * 0.6)));
                     if (st.minors >= st.mainAfter) {
                         st.minors = 0;
-                        st.mainAfter = 3 + R.nextInt(3);
+                        st.mainAfter = 1 + R.nextInt(2);
                         mainEvent(sp, st);
+                    } else {
+                        minorHaunt(sp, a);
+                        st.minors++;
                     }
                 }
             }
@@ -215,6 +238,8 @@ public class Haunting {
                 t.putString("hm_dim", level.dimension().location().toString());
             }
         }
+        sp.getPersistentData().putBoolean("hm_haunted", true);
+        sp.getPersistentData().putInt("hm_amp", 0);
         STATES.remove(sp.getUUID());
         St st = state(sp);
         st.inside = ENTER_TICKS;
@@ -279,56 +304,486 @@ public class Haunting {
         }
         st.cryTimer -= 20;
         if (st.cryTimer <= 0) {
-            st.cryTimer = 120 + R.nextInt(160);
+            st.cryTimer = 500 + R.nextInt(700);
             level.playSound(null, info.cryPos.x, info.cryPos.y + 0.5, info.cryPos.z, Registry.CRY.get(), SoundSource.AMBIENT,
-                    1.0F, 0.92F + R.nextFloat() * 0.16F);
+                    1.0F, 1.0F);
         }
         double dx = sp.getX() - info.cryPos.x;
         double dz = sp.getZ() - info.cryPos.z;
-        if (Math.abs(sp.getY() - info.cryPos.y) < 3.0 && dx * dx + dz * dz < 3.6 * 3.6 && !sp.isCreative()) {
+        if (Math.abs(sp.getY() - info.cryPos.y) < 3.5 && Math.abs(dx) < 7.0 && Math.abs(dz) < 6.0 && !sp.isCreative()) {
             crier.setTargetPlayer(sp);
             crier.wakeUp();
-            level.playSound(null, info.cryPos.x, info.cryPos.y, info.cryPos.z, Registry.DRONE.get(), SoundSource.HOSTILE, 1.5F, 0.6F);
         }
     }
 
     // ------------------------------------------------------------------ small hauntings
 
+    /** Each night a different part of the pool is switched on, and nothing repeats until the pool has moved on. */
+    private static boolean tonight(ServerPlayer sp, String name) {
+        long day = sp.serverLevel().getDayTime() / 24000L;
+        int h = name.hashCode() * 31 + (int) (day * 7919L) + sp.getUUID().hashCode();
+        h ^= (h >>> 13);
+        return (h & 3) != 0;
+    }
+
+    private static String choose(ServerPlayer sp, St st, List<String> names, ArrayDeque<String> recent, int memory) {
+        List<String> ok = new ArrayList<>();
+        for (String n : names) {
+            if (tonight(sp, n) && !recent.contains(n)) {
+                ok.add(n);
+            }
+        }
+        if (ok.isEmpty()) {
+            for (String n : names) {
+                if (!recent.contains(n)) {
+                    ok.add(n);
+                }
+            }
+        }
+        if (ok.isEmpty()) {
+            ok = names;
+        }
+        String pick = ok.get(R.nextInt(ok.size()));
+        recent.addLast(pick);
+        while (recent.size() > memory) {
+            recent.removeFirst();
+        }
+        return pick;
+    }
+
     public static void minorHaunt(ServerPlayer sp, int amp) {
-        List<Runnable> pool = new ArrayList<>();
-        pool.add(() -> deadRats(sp, 2 + amp));
-        pool.add(() -> deadRats(sp, 2 + amp));
-        pool.add(() -> windowSpiders(sp, 1 + amp));
-        pool.add(() -> windowSpiders(sp, 1 + amp));
-        pool.add(() -> doorHaunt(sp));
-        pool.add(() -> footsteps(sp));
-        pool.add(() -> whisper(sp, 0.9F));
-        pool.add(() -> wallKnock(sp));
-        pool.add(() -> candles(sp));
-        pool.add(() -> scratch(sp));
+        St st = state(sp);
+        Map<String, Runnable> pool = new LinkedHashMap<>();
+        pool.put("rats", () -> deadRats(sp, 2 + amp));
+        pool.put("spiders", () -> windowSpiders(sp, 1 + amp));
+        pool.put("door", () -> doorHaunt(sp));
+        pool.put("steps", () -> footsteps(sp));
+        pool.put("whisper", () -> whisper(sp, 0.9F));
+        pool.put("wallknock", () -> wallKnock(sp));
+        pool.put("candles", () -> candles(sp));
+        pool.put("scratch", () -> scratch(sp));
+        pool.put("snuff", () -> snuffCandles(sp));
+        pool.put("music", () -> musicBox(sp));
+        pool.put("ceiling", () -> ceilingSteps(sp));
+        pool.put("slam", () -> slamDoors(sp));
+        pool.put("chest", () -> chestHaunt(sp));
+        pool.put("bedrats", () -> ratsOnBed(sp));
+        pool.put("cold", () -> coldSpot(sp));
+        pool.put("seen", () -> indoorGlimpse(sp));
+        pool.put("seen2", () -> indoorGlimpse(sp));
         if (amp >= 1) {
-            pool.add(() -> darkness(sp, 60 + amp * 30));
-            pool.add(() -> message(sp));
-            pool.add(() -> breath(sp));
+            pool.put("dark", () -> darkness(sp, 60 + amp * 30));
+            pool.put("message", () -> message(sp));
+            pool.put("breath", () -> breath(sp));
+            pool.put("words", () -> bloodWords(sp));
+            pool.put("eyes", () -> eyes(sp));
+            pool.put("whisperring", () -> whisperRing(sp));
         }
         if (amp >= 2) {
-            pool.add(() -> heartbeat(sp));
-            pool.add(() -> bloodDrip(sp));
-            pool.add(() -> footsteps(sp));
-            pool.add(() -> doorHaunt(sp));
+            pool.put("heartbeat", () -> heartbeat(sp));
+            pool.put("drip", () -> bloodDrip(sp));
+            pool.put("trail", () -> bloodTrail(sp));
+            pool.put("window", () -> faceAtWindow(sp));
+            pool.put("echo", () -> echoSteps(sp));
         }
         if (amp >= 3) {
-            pool.add(() -> glimpse(sp));
-            pool.add(() -> deadRats(sp, 8));
-            pool.add(() -> windowSpiders(sp, 6));
-            pool.add(() -> scare(sp));
+            pool.put("glimpse", () -> glimpse(sp));
+            pool.put("ratswarm", () -> deadRats(sp, 8));
+            pool.put("spiderswarm", () -> windowSpiders(sp, 6));
+            pool.put("scare", () -> scare(sp));
         }
         if (amp >= 4) {
-            pool.add(() -> glimpse(sp));
-            pool.add(() -> scare(sp));
-            pool.add(() -> sp.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 120, 0, false, false, false)));
+            pool.put("sick", () -> sp.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 120, 0, false, false, false)));
+            pool.put("glimpse2", () -> glimpse(sp));
         }
-        pool.get(R.nextInt(pool.size())).run();
+        String pick = choose(sp, st, new ArrayList<>(pool.keySet()), st.recent, 7);
+        pool.get(pick).run();
+    }
+
+    /** He stands in the room with you, at the edge of the light, and is gone after a moment. */
+    private static void indoorGlimpse(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        Vec3 spot = indoorSpot(level, sp, 6.0, 14.0, true);
+        if (spot == null) {
+            glimpse(sp);
+            return;
+        }
+        LongMan m = LongMan.spawn(level, spot, LongMan.IDLE, sp);
+        sp.playNotifySound(Registry.DRONE.get(), SoundSource.HOSTILE, 0.5F, 0.6F);
+        Scheduler.later(90, () -> {
+            if (m.isAlive()) {
+                m.vanish();
+            }
+        });
+    }
+
+    // ---- indoor helpers
+    private static Vec3 indoorSpot(ServerLevel level, ServerPlayer sp, double min, double max, boolean needSight) {
+        for (int i = 0; i < 60; i++) {
+            double a = R.nextDouble() * Math.PI * 2.0;
+            double d = min + R.nextDouble() * (max - min);
+            Vec3 p = new Vec3(sp.getX() + Math.cos(a) * d, sp.getY(), sp.getZ() + Math.sin(a) * d);
+            BlockPos bp = BlockPos.containing(p.x, p.y, p.z);
+            if (!level.hasChunkAt(bp) || !standable(level, new Vec3(bp.getX() + 0.5, bp.getY(), bp.getZ() + 0.5))) {
+                continue;
+            }
+            Vec3 feet = new Vec3(bp.getX() + 0.5, bp.getY(), bp.getZ() + 0.5);
+            if (needSight) {
+                Vec3 head = feet.add(0.0, 1.4, 0.0);
+                BlockHitResult hit = level.clip(new ClipContext(sp.getEyePosition(), head, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, sp));
+                if (hit.getType() != HitResult.Type.MISS && hit.getLocation().distanceTo(head) > 0.6) {
+                    continue;
+                }
+            }
+            return feet;
+        }
+        return null;
+    }
+
+    private static Vec3 behindPoint(ServerPlayer sp, double dist) {
+        Vec3 back = sp.getLookAngle().multiply(1, 0, 1).normalize().scale(-dist);
+        return new Vec3(sp.getX() + back.x, sp.getY(), sp.getZ() + back.z);
+    }
+
+    // ---- candles blown out
+    private static void snuffCandles(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        BlockPos c = sp.blockPosition();
+        int n = 0;
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-12, -3, -12), c.offset(12, 4, 12))) {
+            BlockState s = level.getBlockState(p);
+            if (s.getBlock() instanceof CandleBlock && s.getValue(CandleBlock.LIT)) {
+                level.setBlock(p, s.setValue(CandleBlock.LIT, false), 3);
+                n++;
+            }
+        }
+        if (n > 0) {
+            level.playSound(null, c, SoundEvents.CANDLE_EXTINGUISH, SoundSource.AMBIENT, 1.0F, 0.6F);
+            level.sendParticles(ParticleTypes.SMOKE, sp.getX(), sp.getY() + 1.0, sp.getZ(), 12, 0.6, 0.5, 0.6, 0.01);
+        }
+    }
+
+    // ---- a music box somewhere in the house, running down
+    private static void musicBox(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        Vec3 at = indoorSpot(level, sp, 6.0, 12.0, false);
+        if (at == null) {
+            return;
+        }
+        float[] tune = {1.0F, 1.19F, 1.5F, 1.78F, 1.5F, 1.19F, 1.0F, 0.89F, 1.0F, 1.19F, 1.5F, 1.19F, 1.0F, 0.84F, 0.89F, 1.0F};
+        int t = 0;
+        for (int i = 0; i < tune.length; i++) {
+            final float p = tune[i] * (1.0F - i * 0.012F);
+            final int idx = i;
+            Scheduler.later(t, () -> level.playSound(null, at.x, at.y + 1.0, at.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT,
+                    1.4F - idx * 0.04F, p));
+            t += 8 + i * 1;
+        }
+    }
+
+    // ---- somebody walking about on the floor above
+    private static void ceilingSteps(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        double a = R.nextDouble() * Math.PI * 2.0;
+        double dx = Math.cos(a) * 0.9, dz = Math.sin(a) * 0.9;
+        double x0 = sp.getX() - dx * 4.0, z0 = sp.getZ() - dz * 4.0;
+        for (int i = 0; i < 9; i++) {
+            final int k = i;
+            Scheduler.later(i * 9, () -> level.playSound(null, x0 + dx * k, sp.getY() + 5.0, z0 + dz * k, Registry.STEP.get(), SoundSource.HOSTILE, 1.0F, 0.6F));
+        }
+    }
+
+    // ---- every open door in the house shuts, one after another
+    private static void slamDoors(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        int i = 0;
+        for (BlockPos p : doorsNear(level, sp.blockPosition(), 16)) {
+            BlockState s = level.getBlockState(p);
+            if (!(s.getBlock() instanceof DoorBlock d) || s.getBlock() == Blocks.IRON_DOOR || !s.getValue(DoorBlock.OPEN)) {
+                continue;
+            }
+            Scheduler.later(i * 7, () -> {
+                BlockState now = level.getBlockState(p);
+                if (now.getBlock() instanceof DoorBlock dd && now.getValue(DoorBlock.OPEN)) {
+                    dd.setOpen(null, level, now, p, false);
+                    level.playSound(null, p, SoundEvents.WOODEN_DOOR_CLOSE, SoundSource.BLOCKS, 2.5F, 0.55F);
+                }
+            });
+            i++;
+            if (i > 8) {
+                break;
+            }
+        }
+    }
+
+    // ---- a chest lid lifts by itself
+    private static void chestHaunt(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        BlockPos c = sp.blockPosition();
+        BlockPos best = null;
+        double bd = Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-10, -3, -10), c.offset(10, 3, 10))) {
+            if (level.getBlockState(p).getBlock() instanceof ChestBlock) {
+                double d = p.distSqr(c);
+                if (d < bd && d > 9) {
+                    bd = d;
+                    best = p.immutable();
+                }
+            }
+        }
+        if (best == null) {
+            return;
+        }
+        final BlockPos chest = best;
+        BlockState s = level.getBlockState(chest);
+        level.blockEvent(chest, s.getBlock(), 1, 1);
+        level.playSound(null, chest, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, 1.0F, 0.6F);
+        Scheduler.later(100, () -> {
+            level.blockEvent(chest, level.getBlockState(chest).getBlock(), 1, 0);
+            level.playSound(null, chest, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 1.0F, 0.6F);
+        });
+    }
+
+    // ---- dead rats laid on a bed
+    private static void ratsOnBed(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        BlockPos c = sp.blockPosition();
+        BlockPos best = null;
+        double bd = Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-14, -3, -14), c.offset(14, 3, 14))) {
+            if (level.getBlockState(p).getBlock() instanceof BedBlock) {
+                double d = p.distSqr(c);
+                if (d < bd) {
+                    bd = d;
+                    best = p.immutable();
+                }
+            }
+        }
+        if (best == null) {
+            return;
+        }
+        List<String> tags = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            String tag = "hm_rat_" + Math.abs(R.nextInt());
+            tags.add(tag);
+            spawnRat(level, best.getX() + 0.5 + (i == 0 ? -0.2 : 0.2), best.getY() + 0.5625, best.getZ() + 0.5 + (i == 0 ? -0.2 : 0.2),
+                    i * 70.0F + R.nextFloat() * 30.0F, tag);
+        }
+        level.playSound(null, best, SoundEvents.WOOL_PLACE, SoundSource.AMBIENT, 1.0F, 0.6F);
+        Scheduler.later(20 * 60 * 6, () -> {
+            for (String t : tags) {
+                cmd(level, "kill @e[tag=" + t + "]");
+            }
+        });
+    }
+
+    // ---- a patch of cold air
+    private static void coldSpot(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        sp.setTicksFrozen(100);
+        for (int i = 0; i < 20; i++) {
+            Scheduler.later(i * 4, () -> level.sendParticles(ParticleTypes.SNOWFLAKE, sp.getX(), sp.getY() + 1.2, sp.getZ(), 6, 0.6, 0.5, 0.6, 0.01));
+        }
+        sp.displayClientMessage(Component.literal("\u00a7bThe air turns cold."), true);
+    }
+
+    // ---- words in blood on the wall you are facing
+    private static void bloodWords(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        Vec3 eye = sp.getEyePosition();
+        Vec3 end = eye.add(sp.getLookAngle().scale(7.0));
+        BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, sp));
+        if (hit.getType() == HitResult.Type.MISS || hit.getDirection().getAxis().isVertical()) {
+            return;
+        }
+        Vec3 at = hit.getLocation().add(hit.getDirection().getStepX() * 0.04, 0.0, hit.getDirection().getStepZ() * 0.04);
+        String[] words = {"LEAVE", "HE SEES YOU", "BEHIND YOU", "DO NOT LOOK UP", "TOO LATE", "NOT ALONE", "HUSH", "HE IS TALL"};
+        String w = words[R.nextInt(words.length)];
+        String tag = "hm_words_" + Math.abs(R.nextInt());
+        cmd(level, String.format(java.util.Locale.ROOT,
+                "summon text_display %.3f %.3f %.3f {text:'{\"text\":\"%s\",\"color\":\"dark_red\",\"bold\":true}',billboard:\"vertical\","
+                        + "background:0,Tags:[\"hm_haunt\",\"%s\"],transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],"
+                        + "translation:[0f,0f,0f],scale:[2.2f,2.2f,2.2f]}}", at.x, at.y, at.z, w, tag));
+        level.playSound(null, BlockPos.containing(at), SoundEvents.SCULK_CLICKING, SoundSource.AMBIENT, 1.2F, 0.5F);
+        Scheduler.later(20 * 45, () -> cmd(level, "kill @e[tag=" + tag + "]"));
+    }
+
+    // ---- two red points in a dark corner, gone once you look
+    private static void eyes(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        Vec3 at = indoorSpot(level, sp, 7.0, 13.0, true);
+        if (at == null) {
+            return;
+        }
+        eyesTick(level, sp, at, 0);
+    }
+
+    private static void eyesTick(ServerLevel level, ServerPlayer sp, Vec3 at, int n) {
+        if (!sp.isAlive() || n > 40) {
+            return;
+        }
+        Vec3 to = new Vec3(at.x - sp.getX(), at.y + 1.8 - sp.getEyeY(), at.z - sp.getZ()).normalize();
+        if (n > 6 && sp.getLookAngle().dot(to) > 0.97) {
+            level.playSound(null, BlockPos.containing(at), SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.0F, 1.2F);
+            return;
+        }
+        Vec3 side = new Vec3(-to.z, 0, to.x).normalize().scale(0.14);
+        DustParticleOptions red = new DustParticleOptions(new org.joml.Vector3f(0.9F, 0.05F, 0.05F), 0.7F);
+        level.sendParticles(red, at.x + side.x, at.y + 1.8, at.z + side.z, 1, 0, 0, 0, 0);
+        level.sendParticles(red, at.x - side.x, at.y + 1.8, at.z - side.z, 1, 0, 0, 0, 0);
+        Scheduler.later(4, () -> eyesTick(level, sp, at, n + 1));
+    }
+
+    // ---- whispers move round you in a circle
+    private static void whisperRing(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        for (int i = 0; i < 10; i++) {
+            final double a = i * 0.65;
+            Scheduler.later(i * 7, () -> level.playSound(null, sp.getX() + Math.cos(a) * 2.5, sp.getEyeY(), sp.getZ() + Math.sin(a) * 2.5,
+                    Registry.WHISPER.get(), SoundSource.HOSTILE, 0.8F, 0.7F + (float) (a * 0.02)));
+        }
+    }
+
+    // ---- footsteps that follow yours a moment later
+    private static void echoSteps(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        for (int i = 0; i < 8; i++) {
+            Scheduler.later(i * 10 + 20, () -> {
+                Vec3 b = behindPoint(sp, 3.0);
+                level.playSound(null, b.x, b.y, b.z, Registry.STEP.get(), SoundSource.HOSTILE, 0.9F, 0.85F);
+            });
+        }
+    }
+
+    // ---- footprints of blood, one by one, leading to you
+    private static void bloodTrail(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        Vec3 from = indoorSpot(level, sp, 7.0, 12.0, false);
+        if (from == null) {
+            return;
+        }
+        Vec3 dir = new Vec3(sp.getX() - from.x, 0, sp.getZ() - from.z);
+        double len = dir.length();
+        if (len < 3) {
+            return;
+        }
+        dir = dir.scale(1.0 / len);
+        int steps = (int) Math.min(9, (len - 2.5) / 1.1);
+        List<String> tags = new ArrayList<>();
+        for (int i = 0; i < steps; i++) {
+            final int k = i;
+            final Vec3 d = dir;
+            String tag = "hm_blood_" + Math.abs(R.nextInt());
+            tags.add(tag);
+            Scheduler.later(i * 14, () -> {
+                double side = (k % 2 == 0 ? 1 : -1) * 0.18;
+                double x = from.x + d.x * (k * 1.1) - d.z * side;
+                double z = from.z + d.z * (k * 1.1) + d.x * side;
+                cmd(level, String.format(java.util.Locale.ROOT,
+                        "summon block_display %.3f %.3f %.3f {block_state:{Name:\"minecraft:nether_wart_block\"},Tags:[\"hm_haunt\",\"%s\"],"
+                                + "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[-0.12f,0.01f,-0.25f],scale:[0.24f,0.02f,0.5f]}}",
+                        x, from.y + 0.01, z, tag));
+                level.playSound(null, x, from.y, z, Registry.STEP.get(), SoundSource.HOSTILE, 0.5F, 1.1F);
+            });
+        }
+        Scheduler.later(20 * 60 * 5, () -> {
+            for (String t : tags) {
+                cmd(level, "kill @e[tag=" + t + "]");
+            }
+        });
+    }
+
+    // ---- a pale face at a window, gone when you look at it
+    private static void faceAtWindow(ServerPlayer sp) {
+        ServerLevel level = sp.serverLevel();
+        BlockPos c = sp.blockPosition();
+        List<BlockPos> panes = new ArrayList<>();
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-10, -1, -10), c.offset(10, 2, 10))) {
+            if (level.getBlockState(p).is(Blocks.GLASS_PANE) && p.distSqr(c) > 16) {
+                panes.add(p.immutable());
+            }
+        }
+        if (panes.isEmpty()) {
+            return;
+        }
+        BlockPos pane = panes.get(R.nextInt(panes.size()));
+        Vec3 dirOut = new Vec3(pane.getX() + 0.5 - sp.getX(), 0, pane.getZ() + 0.5 - sp.getZ()).normalize();
+        Vec3 at = new Vec3(pane.getX() + 0.5 + dirOut.x * 0.55, pane.getY() + 0.1, pane.getZ() + 0.5 + dirOut.z * 0.55);
+        if (!level.getBlockState(BlockPos.containing(at)).isAir()) {
+            return;
+        }
+        float yaw = (float) (Mth.atan2(-(sp.getX() - at.x), sp.getZ() - at.z) * (180.0D / Math.PI));
+        String tag = "hm_face_" + Math.abs(R.nextInt());
+        cmd(level, String.format(java.util.Locale.ROOT,
+                "summon item_display %.3f %.3f %.3f {item:{id:\"minecraft:skeleton_skull\",Count:1b},item_display:\"head\",Rotation:[%.1ff,0f],"
+                        + "Tags:[\"hm_haunt\",\"%s\"],transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[1.6f,1.6f,1.6f]}}",
+                at.x, at.y, at.z, yaw + 180.0F, tag));
+        level.playSound(null, pane, SoundEvents.SCULK_CLICKING, SoundSource.HOSTILE, 1.0F, 0.5F);
+        faceTick(level, sp, at, tag, 0);
+    }
+
+    private static void faceTick(ServerLevel level, ServerPlayer sp, Vec3 at, String tag, int n) {
+        boolean gone = !sp.isAlive() || n > 40;
+        if (!gone && n > 4) {
+            Vec3 to = new Vec3(at.x - sp.getX(), at.y - sp.getEyeY(), at.z - sp.getZ()).normalize();
+            if (sp.getLookAngle().dot(to) > 0.96) {
+                level.playSound(null, BlockPos.containing(at), SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.2F, 1.3F);
+                gone = true;
+            }
+        }
+        if (gone) {
+            cmd(level, "kill @e[tag=" + tag + "]");
+            return;
+        }
+        Scheduler.later(4, () -> faceTick(level, sp, at, tag, n + 1));
+    }
+
+    // ------------------------------------------------------------------ extra main events
+
+    private static void ambushEvent(ServerPlayer sp, St st) {
+        ServerLevel level = sp.serverLevel();
+        Vec3 spot = indoorSpot(level, sp, 7.0, 14.0, true);
+        if (spot == null) {
+            return;
+        }
+        LongMan m = LongMan.spawn(level, spot, LongMan.IDLE, sp);
+        m.setAmbush(true);
+        sp.playNotifySound(Registry.DRONE.get(), SoundSource.HOSTILE, 0.6F, 0.6F);
+        busy(sp, st, 90);
+    }
+
+    private static void blackoutEvent(ServerPlayer sp, St st) {
+        snuffCandles(sp);
+        sp.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 220, 0, false, false, false));
+        whisperRing(sp);
+        Scheduler.later(60, () -> whisperRing(sp));
+        Scheduler.later(150, () -> {
+            if (sp.isAlive()) {
+                Vec3 b = indoorSpot(sp.serverLevel(), sp, 3.0, 5.0, false);
+                if (b != null) {
+                    LongMan m = LongMan.spawn(sp.serverLevel(), b, LongMan.IDLE, sp);
+                    m.setAmbush(true);
+                }
+            }
+        });
+        busy(sp, st, 60);
+    }
+
+    private static void trailEvent(ServerPlayer sp, St st) {
+        bloodTrail(sp);
+        Scheduler.later(220, () -> {
+            if (sp.isAlive()) {
+                ambushEvent(sp, st);
+            }
+        });
+        busy(sp, st, 60);
+    }
+
+    private static void windowEvent(ServerPlayer sp, St st) {
+        faceAtWindow(sp);
+        Scheduler.later(70, () -> faceAtWindow(sp));
+        Scheduler.later(150, () -> faceAtWindow(sp));
+        busy(sp, st, 40);
     }
 
     private static void cmd(ServerLevel level, String command) {
@@ -371,32 +826,77 @@ public class Haunting {
         return dot >= 0 ? 1 : -1;
     }
 
-    // ---- dead rats on the floor in front of a door
+    // ---- dead rats, real 3D models, lying on the floor outside a door
+    private static void spawnRat(ServerLevel level, double x, double floorY, double z, float yaw, String tag) {
+        cmd(level, String.format(java.util.Locale.ROOT,
+                "summon item_display %.3f %.3f %.3f {item:{id:\"hollowmanor:dead_rat\",Count:1b},item_display:\"fixed\","
+                        + "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[1f,1f,1f]},"
+                        + "Rotation:[%.1ff,0f],Tags:[\"hm_haunt\",\"%s\"]}", x, floorY + 0.5, z, yaw, tag));
+    }
+
+    /** Is there room for a rat lying at this spot: open air above a solid floor, and clear of every wall? */
+    private static boolean ratRoom(ServerLevel level, double x, double fy, double z) {
+        BlockPos below = BlockPos.containing(x, fy - 0.1, z);
+        if (!level.getBlockState(below).blocksMotion()) {
+            return false;
+        }
+        AABB box = new AABB(x - 0.4, fy + 0.03, z - 0.4, x + 0.4, fy + 0.35, z + 0.4);
+        return level.noCollision(box);
+    }
+
     private static void deadRats(ServerPlayer sp, int count) {
         ServerLevel level = sp.serverLevel();
-        BlockPos door = nearestDoor(level, sp.blockPosition(), 16, 0);
-        Vec3 base;
-        if (door != null) {
+        List<Vec3> spots = new ArrayList<>();
+        double floorY = 0;
+        Vec3 centre = null;
+        for (BlockPos door : doorsNear(level, sp.blockPosition(), 16)) {
             BlockState s = level.getBlockState(door);
+            if (s.getBlock() == Blocks.IRON_DOOR) {
+                continue;
+            }
             int side = sideOf(door, s, sp);
             Direction f = s.getValue(DoorBlock.FACING);
-            base = new Vec3(door.getX() + 0.5 + f.getStepX() * 0.9 * side, door.getY() + 0.02, door.getZ() + 0.5 + f.getStepZ() * 0.9 * side);
-        } else {
-            Vec3 back = sp.getLookAngle().scale(-3.0);
-            base = new Vec3(sp.getX() + back.x, sp.getY() + 0.02, sp.getZ() + back.z);
+            Direction out = side > 0 ? f.getOpposite() : f;         // the far side of the door from you: outside it
+            double cx = door.getX() + 0.5 + out.getStepX() * 1.1;
+            double cz = door.getZ() + 0.5 + out.getStepZ() * 1.1;
+            double fy = door.getY();
+            if (!ratRoom(level, cx, fy, cz)) {
+                continue;
+            }
+            // try spots in a small patch, never closer than 0.6 to another rat
+            for (int tries = 0; tries < 40 && spots.size() < count; tries++) {
+                double along = (R.nextDouble() - 0.5) * 1.0;
+                double depth = (R.nextDouble() - 0.3) * 1.5;
+                double lx = out.getStepZ() != 0 ? along : 0.0;
+                double lz = out.getStepX() != 0 ? along : 0.0;
+                double x = cx + lx + out.getStepX() * (depth - 0.4);
+                double z = cz + lz + out.getStepZ() * (depth - 0.4);
+                boolean ok = ratRoom(level, x, fy, z);
+                for (Vec3 o : spots) {
+                    if (ok && (o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < 0.36) {
+                        ok = false;
+                    }
+                }
+                if (ok) {
+                    spots.add(new Vec3(x, fy, z));
+                }
+            }
+            if (!spots.isEmpty()) {
+                floorY = fy;
+                centre = new Vec3(cx, fy, cz);
+                break;
+            }
+        }
+        if (spots.isEmpty()) {
+            return;
         }
         List<String> tags = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            double x = base.x + (R.nextDouble() - 0.5) * 1.3;
-            double z = base.z + (R.nextDouble() - 0.5) * 1.3;
+        for (Vec3 p : spots) {
             String tag = "hm_rat_" + Math.abs(R.nextInt());
             tags.add(tag);
-            cmd(level, String.format(java.util.Locale.ROOT,
-                    "summon item_display %.3f %.3f %.3f {item:{id:\"hollowmanor:dead_rat\",Count:1b},item_display:\"fixed\","
-                            + "transformation:{left_rotation:[-0.7071f,0f,0f,0.7071f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[0.6f,0.6f,0.6f]},"
-                            + "Rotation:[%.1ff,0f],Tags:[\"hm_haunt\",\"%s\"]}", x, base.y + 0.03, z, R.nextFloat() * 360.0F, tag));
+            spawnRat(level, p.x, p.y + 0.01, p.z, R.nextFloat() * 360.0F, tag);
         }
-        level.playSound(null, BlockPos.containing(base), SoundEvents.WOOL_PLACE, SoundSource.AMBIENT, 1.2F, 0.6F);
+        level.playSound(null, BlockPos.containing(centre), SoundEvents.WOOL_PLACE, SoundSource.AMBIENT, 1.2F, 0.6F);
         Scheduler.later(20 * 60 * 6, () -> {
             for (String t : tags) {
                 cmd(level, "kill @e[tag=" + t + "]");
@@ -600,19 +1100,34 @@ public class Haunting {
             watch(sp, st);
             return;
         }
-        double r = R.nextDouble();
-        if (r < 0.8) {
-            if (r < 0.45) {
-                if (!knock(sp, st)) {
-                    hide(sp, st);
-                }
-            } else {
-                hide(sp, st);
-            }
-        } else if (R.nextBoolean()) {
-            stalk(sp, st);
+        // 80% a new event, 20% he watches or stalks again; never the same one twice in a row
+        List<String> names = new ArrayList<>();
+        if (R.nextDouble() < 0.2) {
+            names.add(R.nextBoolean() ? "stalk" : "watch");
         } else {
-            watch(sp, st);
+            for (String n : new String[]{"knock", "knock", "hide", "hide", "ambush", "ambush", "blackout", "trail", "window"}) {
+                names.add(n);
+            }
+        }
+        ArrayDeque<String> recent = new ArrayDeque<>();
+        recent.add(st.lastMain);
+        recent.add(st.lastMain2);
+        String pick = choose(sp, st, names, recent, 3);
+        st.lastMain2 = st.lastMain;
+        st.lastMain = pick;
+        switch (pick) {
+            case "knock" -> {
+                if (!knock(sp, st)) {
+                    ambushEvent(sp, st);
+                }
+            }
+            case "hide" -> hide(sp, st);
+            case "ambush" -> ambushEvent(sp, st);
+            case "blackout" -> blackoutEvent(sp, st);
+            case "trail" -> trailEvent(sp, st);
+            case "window" -> windowEvent(sp, st);
+            case "stalk" -> stalk(sp, st);
+            default -> watch(sp, st);
         }
     }
 
@@ -633,6 +1148,21 @@ public class Haunting {
             case "door" -> doorHaunt(sp);
             case "steps" -> footsteps(sp);
             case "glimpse" -> glimpse(sp);
+            case "ambush" -> ambushEvent(sp, st);
+            case "blackout" -> blackoutEvent(sp, st);
+            case "trail" -> trailEvent(sp, st);
+            case "window" -> windowEvent(sp, st);
+            case "music" -> musicBox(sp);
+            case "eyes" -> eyes(sp);
+            case "words" -> bloodWords(sp);
+            case "cold" -> coldSpot(sp);
+            case "ceiling" -> ceilingSteps(sp);
+            case "slam" -> slamDoors(sp);
+            case "chest" -> chestHaunt(sp);
+            case "snuff" -> snuffCandles(sp);
+            case "bed" -> ratsOnBed(sp);
+            case "echo" -> echoSteps(sp);
+            case "ring" -> whisperRing(sp);
             default -> {
             }
         }
@@ -678,6 +1208,7 @@ public class Haunting {
             spot = findWatchSpot(level, sp, 18.0, 36.0);
         }
         if (spot == null) {
+            ambushEvent(sp, st);
             return;
         }
         LongMan.spawn(level, spot, LongMan.WATCH, sp);
@@ -689,6 +1220,7 @@ public class Haunting {
         ServerLevel level = sp.serverLevel();
         Vec3 spot = findWatchSpot(level, sp, 28.0, 42.0);
         if (spot == null) {
+            ambushEvent(sp, st);
             return;
         }
         LongMan.spawn(level, spot, LongMan.STALK, sp);
@@ -743,6 +1275,10 @@ public class Haunting {
             spot = findWatchSpot(level, sp, 18.0, 30.0);
         }
         if (spot == null) {
+            spot = indoorSpot(level, sp, 12.0, 22.0, false);
+        }
+        if (spot == null) {
+            ambushEvent(sp, st);
             return;
         }
         LongMan m = LongMan.spawn(level, spot, LongMan.IDLE, sp);

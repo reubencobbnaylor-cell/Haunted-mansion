@@ -11,6 +11,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
@@ -72,6 +73,7 @@ public class LongMan extends PathfinderMob {
     private int lookedTicks = 0;
     private boolean waitingToBend = false;
     private boolean huntFromAfar = false;
+    private boolean ambush = false;
     private int repath = 0;
     private int outsideTicks = 0;
 
@@ -275,6 +277,39 @@ public class LongMan extends PathfinderMob {
         return state() == CRY;
     }
 
+    public void setAmbush(boolean b) {
+        ambush = b;
+    }
+
+    /** He stands still in a room, bent to fit. Look at him for a moment, or come too close, and the chase begins. */
+    private void tickAmbush(ServerPlayer p) {
+        if (p == null || !p.isAlive()) {
+            if (stateTicks > 200) {
+                vanish();
+            }
+            return;
+        }
+        faceToward(p.getX(), p.getZ(), 6.0F);
+        lookAtPlayer(p);
+        if (lookedAtBy(p)) {
+            lookedTicks++;
+        } else if (lookedTicks > 0 && tickCount % 4 == 0) {
+            lookedTicks--;
+        }
+        if (lookedTicks == 8) {
+            p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.4F, 0.8F);
+        }
+        if (lookedTicks >= 30 || distanceTo(p) < 4.5F) {
+            ambush = false;
+            p.playNotifySound(Registry.SCREECH.get(), SoundSource.HOSTILE, 1.0F, 0.7F);
+            hunt(p);
+            return;
+        }
+        if (stateTicks > 2400) {
+            vanish();
+        }
+    }
+
     public void setHuntFromAfar(boolean b) {
         huntFromAfar = b;
     }
@@ -343,6 +378,9 @@ public class LongMan extends PathfinderMob {
             case LEAVE -> tickLeave(tp);
             default -> {
                 getNavigation().stop();
+                if (ambush && state() == IDLE) {
+                    tickAmbush(tp);
+                }
             }
         }
         if (state() == CHASE && tickCount % 100 == 0) {
@@ -657,6 +695,26 @@ public class LongMan extends PathfinderMob {
             setPos(home.x, home.y, home.z);
         }
         setDeltaMovement(Vec3.ZERO);
+        if (tickCount % 5 != 0 || home == null || !(level() instanceof ServerLevel sl)) {
+            return;
+        }
+        // anyone who steps into the room, comes close, or looks straight at him wakes him
+        for (ServerPlayer p : sl.players()) {
+            if (p.isSpectator() || p.isCreative() || !p.isAlive()) {
+                continue;
+            }
+            double dx = p.getX() - home.x;
+            double dz = p.getZ() - home.z;
+            double dy = Math.abs(p.getY() - home.y);
+            boolean inRoom = dy < 3.5 && Math.abs(dx) < 7.0 && Math.abs(dz) < 6.0;
+            boolean seen = dy < 4.0 && dx * dx + dz * dz < 18.0 * 18.0 && lookedAtBy(p);
+            if (inRoom || seen) {
+                target = p.getUUID();
+                sl.playSound(null, getX(), getY() + 1.0, getZ(), SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.5F, 0.7F);
+                setState(RISE);
+                return;
+            }
+        }
     }
 
     private void tickRise(ServerPlayer p) {

@@ -1,62 +1,141 @@
 {
  "creak": {
   "sounds": [
-   "hollowmanor:creak"
+   {
+    "name": "minecraft:block.wooden_door.open",
+    "type": "event",
+    "volume": 0.8,
+    "pitch": 0.55
+   },
+   {
+    "name": "minecraft:block.wooden_trapdoor.open",
+    "type": "event",
+    "volume": 0.8,
+    "pitch": 0.5
+   },
+   {
+    "name": "minecraft:block.chest.open",
+    "type": "event",
+    "volume": 0.7,
+    "pitch": 0.5
+   }
   ],
   "subtitle": "subtitles.hollowmanor.creak"
  },
  "whisper": {
   "sounds": [
-   "hollowmanor:whisper"
+   {
+    "name": "minecraft:entity.vex.ambient",
+    "type": "event",
+    "volume": 0.7,
+    "pitch": 0.55
+   },
+   {
+    "name": "minecraft:entity.vex.ambient",
+    "type": "event",
+    "volume": 0.7,
+    "pitch": 0.7
+   }
   ],
   "subtitle": "subtitles.hollowmanor.whisper"
  },
- "cry": {
-  "sounds": [
-   "hollowmanor:cry"
-  ],
-  "subtitle": "subtitles.hollowmanor.cry"
- },
  "drone": {
   "sounds": [
-   "hollowmanor:drone"
+   {
+    "name": "minecraft:ambient.cave",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 0.7
+   },
+   {
+    "name": "minecraft:ambient.soul_sand_valley.mood",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 0.8
+   }
   ],
   "subtitle": "subtitles.hollowmanor.drone"
  },
  "scratch": {
   "sounds": [
-   "hollowmanor:scratch"
+   {
+    "name": "minecraft:entity.silverfish.ambient",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 0.5
+   },
+   {
+    "name": "minecraft:block.sculk_sensor.clicking",
+    "type": "event",
+    "volume": 0.8,
+    "pitch": 0.6
+   }
   ],
   "subtitle": "subtitles.hollowmanor.scratch"
  },
  "heartbeat": {
   "sounds": [
-   "hollowmanor:heartbeat"
+   {
+    "name": "minecraft:entity.warden.heartbeat",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 0.9
+   }
   ],
   "subtitle": "subtitles.hollowmanor.heartbeat"
  },
  "step": {
   "sounds": [
-   "hollowmanor:step"
+   {
+    "name": "minecraft:block.wood.step",
+    "type": "event",
+    "volume": 1.0,
+    "pitch": 0.6
+   }
   ],
   "subtitle": "subtitles.hollowmanor.step"
  },
  "groan": {
   "sounds": [
-   "hollowmanor:groan"
+   {
+    "name": "minecraft:entity.warden.ambient",
+    "type": "event",
+    "volume": 0.9,
+    "pitch": 0.8
+   }
   ],
   "subtitle": "subtitles.hollowmanor.groan"
  },
  "knock": {
   "sounds": [
-   "hollowmanor:knock"
+   {
+    "name": "minecraft:entity.zombie.attack_wooden_door",
+    "type": "event",
+    "volume": 0.9,
+    "pitch": 1.2
+   }
   ],
   "subtitle": "subtitles.hollowmanor.knock"
  },
  "screech": {
   "sounds": [
-   "hollowmanor:screech"
+   {
+    "name": "minecraft:entity.ghast.scream",
+    "type": "event",
+    "volume": 0.9,
+    "pitch": 0.5
+   }
   ],
   "subtitle": "subtitles.hollowmanor.screech"
+ },
+ "cry": {
+  "sounds": [
+   {
+    "name": "hollowmanor:cry",
+    "volume": 0.3,
+    "stream": true
+   }
+  ],
+  "subtitle": "subtitles.hollowmanor.cry"
  }
 }

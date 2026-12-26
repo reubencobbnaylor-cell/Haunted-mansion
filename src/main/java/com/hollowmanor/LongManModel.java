@@ -25,7 +25,7 @@ public class LongManModel extends EntityModel<LongMan> {
     static final float THIGH = 24, SHIN = 22, FOOT = 2, UPPER = 30, FORE = 34, HAND = 6, CLAW = 9, TORSO = 36, NECK = 12, HEAD = 16;
     static final float HIP_Y = THIGH + SHIN + FOOT;   // 48
 
-    private final ModelPart root, hips, torso, neck, head, jaw;
+    private final ModelPart root, hips, torso, neck, head, jaw, hairBack, hairL, hairR, hairCap, skirt, skirtLow;
     private final ModelPart[] arm = new ModelPart[2], fore = new ModelPart[2], hand = new ModelPart[2];
     private final ModelPart[][] claws = new ModelPart[2][4];
     private final ModelPart[][] tips = new ModelPart[2][4];
@@ -38,6 +38,12 @@ public class LongManModel extends EntityModel<LongMan> {
         neck = torso.getChild("neck");
         head = neck.getChild("head");
         jaw = head.getChild("jaw");
+        hairBack = head.getChild("hairBack");
+        hairL = head.getChild("hairL");
+        hairR = head.getChild("hairR");
+        hairCap = head.getChild("hairCap");
+        skirt = hips.getChild("skirt");
+        skirtLow = skirt.getChild("low");
         for (int s = 0; s < 2; s++) {
             String n = s == 0 ? "L" : "R";
             arm[s] = torso.getChild("arm" + n);
@@ -58,21 +64,25 @@ public class LongManModel extends EntityModel<LongMan> {
         PartDefinition root = mesh.getRoot();
         PartDefinition hips = root.addOrReplaceChild("hips", CubeListBuilder.create(), PartPose.offset(0, 24 - HIP_Y, 0));
         PartDefinition torso = hips.addOrReplaceChild("torso",
-                CubeListBuilder.create().texOffs(0, 0).addBox(-4, -36, -2.5F, 8, 36, 5)
-                        // the tie, and a row of bones pushing out through the back of the jacket
-                        .texOffs(64, 20).addBox(-0.5F, -33, -3.5F, 1, 14, 1)
-                        .texOffs(72, 20).addBox(-1, -31, 2.5F, 2, 2, 2)
-                        .texOffs(72, 20).addBox(-1, -25, 2.5F, 2, 2, 2)
-                        .texOffs(72, 20).addBox(-1, -19, 2.5F, 2, 2, 2)
-                        .texOffs(72, 20).addBox(-1, -13, 2.5F, 2, 2, 2)
-                        .texOffs(72, 20).addBox(-1, -7, 2.5F, 2, 2, 2),
-                PartPose.ZERO);
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4, -36, -2.5F, 8, 36, 5), PartPose.ZERO);
+        PartDefinition skirt = hips.addOrReplaceChild("skirt",
+                CubeListBuilder.create().texOffs(0, 76).addBox(-4, -2, -3, 8, 14, 6), PartPose.ZERO);
+        skirt.addOrReplaceChild("low",
+                CubeListBuilder.create().texOffs(30, 76).addBox(-5.5F, 12, -4, 11, 22, 8), PartPose.offset(0, -0.01F, 0));
         PartDefinition neck = torso.addOrReplaceChild("neck",
                 CubeListBuilder.create().texOffs(64, 0).addBox(-1.5F, -12, -1.5F, 3, 12, 3), PartPose.offset(0, -36, 0));
         PartDefinition head = neck.addOrReplaceChild("head",
                 CubeListBuilder.create().texOffs(32, 0).addBox(-3.5F, -16, -3.5F, 7, 10, 7), PartPose.offset(0, -12, 0));
         head.addOrReplaceChild("jaw",
                 CubeListBuilder.create().texOffs(32, 18).addBox(-2.5F, 0, -2.5F, 5, 6, 5), PartPose.offset(0, -6, 0));
+        head.addOrReplaceChild("hairCap",
+                CubeListBuilder.create().texOffs(0, 108).addBox(-4, -17.3F, -4, 8, 3, 8), PartPose.ZERO);
+        head.addOrReplaceChild("hairBack",
+                CubeListBuilder.create().texOffs(104, 44).addBox(-4.5F, 0, 0, 9, 74, 1), PartPose.offset(0, -15, 3.1F));
+        head.addOrReplaceChild("hairL",
+                CubeListBuilder.create().texOffs(86, 44).addBox(-0.5F, 0, -3, 1, 70, 7), PartPose.offset(4.3F, -13, 0.3F));
+        head.addOrReplaceChild("hairR",
+                CubeListBuilder.create().texOffs(86, 44).addBox(-0.5F, 0, -3, 1, 70, 7), PartPose.offset(-4.3F, -13, 0.3F));
         for (int s = 0; s < 2; s++) {
             String n = s == 0 ? "L" : "R";
             float x = s == 0 ? 5.5F : -5.5F;
@@ -202,6 +212,21 @@ public class LongManModel extends EntityModel<LongMan> {
         head.yRot = lookYaw + P[8] + Mth.sin(t * 0.05F) * 0.9F * wSearch;
         head.zRot = P[7] + Mth.sin(t * 0.03F) * 0.04F * P[11];
         head.xRot -= Mth.sin(t * 0.9F) * 0.03F * wCry;
+        // the hair always hangs straight down whatever he is doing, and stirs as if in a draught
+        float comp = -(torso.xRot + neck.xRot + head.xRot);
+        float stir = Mth.sin(t * 0.045F) * 0.05F + limbSwingAmount * 0.25F;
+        float stir2 = Mth.sin(t * 0.06F + 1.7F) * 0.05F;
+        hairBack.xRot = comp + 0.04F + stir;
+        hairBack.yRot = -head.yRot;
+        hairBack.zRot = Mth.sin(t * 0.03F) * 0.03F;
+        hairL.xRot = comp + 0.02F + stir2;
+        hairL.yRot = -head.yRot;
+        hairL.zRot = 0.05F + Mth.sin(t * 0.05F) * 0.03F;
+        hairR.xRot = comp + 0.02F - stir2;
+        hairR.yRot = -head.yRot;
+        hairR.zRot = -0.05F - Mth.sin(t * 0.05F + 1.0F) * 0.03F;
+        skirt.xRot = Mth.sin(t * 0.05F) * 0.02F + limbSwingAmount * 0.08F;
+        skirtLow.xRot = Mth.sin(t * 0.07F + 0.6F) * 0.03F;
         head.yRot += Mth.sin(t * 0.045F + 1.0F) * 0.5F * wPeek;
 
         // ---- jaw: it drops away from the skull; wide when he cries, hunts or grabs

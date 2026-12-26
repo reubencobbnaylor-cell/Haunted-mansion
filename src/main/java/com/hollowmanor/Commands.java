@@ -28,6 +28,7 @@ public class Commands {
                         })))
                 .then(net.minecraft.commands.Commands.literal("clear").executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
+                    p.getPersistentData().putBoolean("hm_haunted", false);
                     p.removeEffect(Registry.HAUNTED.get());
                     p.removeEffect(Registry.HANGING.get());
                     p.removeEffect(Registry.COLLAPSED.get());

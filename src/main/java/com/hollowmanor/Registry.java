@@ -105,5 +105,10 @@ public final class Registry {
         public SimpleEffect(MobEffectCategory category, int color) {
             super(category, color);
         }
+
+        // nothing cures it: no milk
+        public java.util.List<net.minecraft.world.item.ItemStack> getCurativeItems() {
+            return new java.util.ArrayList<>();
+        }
     }
 }
