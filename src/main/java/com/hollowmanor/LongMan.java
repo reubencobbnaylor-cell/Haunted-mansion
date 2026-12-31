@@ -33,6 +33,10 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
@@ -115,15 +119,62 @@ public class LongMan extends PathfinderMob {
         protected PathFinder createPathFinder(int maxVisitedNodes) {
             this.nodeEvaluator = new ShortEvaluator();
             this.nodeEvaluator.setCanPassDoors(true);
+            this.nodeEvaluator.setCanOpenDoors(true);
             return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
         }
     }
 
     private static final class ShortEvaluator extends WalkNodeEvaluator {
+        ShortEvaluator() {
+            setCanOpenDoors(true);
+            setCanPassDoors(true);
+        }
+
         @Override
         public void prepare(PathNavigationRegion region, net.minecraft.world.entity.Mob mob) {
             super.prepare(region, mob);
             this.entityHeight = 1;
+        }
+
+        /** Water one block deep can be waded; deeper water is never entered (he leaps across instead). */
+        @Override
+        public BlockPathTypes getBlockPathType(BlockGetter level, int x, int y, int z) {
+            BlockPathTypes t = super.getBlockPathType(level, x, y, z);
+            if (t == BlockPathTypes.WATER || t == BlockPathTypes.WATER_BORDER) {
+                BlockPos p = new BlockPos(x, y, z);
+                boolean deep = level.getFluidState(p.above()).is(FluidTags.WATER) || level.getFluidState(p.below()).is(FluidTags.WATER);
+                return deep ? BlockPathTypes.BLOCKED : (t == BlockPathTypes.WATER ? BlockPathTypes.WALKABLE : t);
+            }
+            return t;
+        }
+
+        /** Easier routes win: tall airy passages cost less than squeezes, trapdoors and wading cost extra. */
+        @Override
+        protected Node getNode(int x, int y, int z) {
+            Node n = super.getNode(x, y, z);
+            if (n != null && this.level != null) {
+                BlockPos p = new BlockPos(x, y, z);
+                float extra = 0.0F;
+                int free = 0;
+                for (int i = 1; i <= 4; i++) {
+                    if (this.level.getBlockState(p.above(i)).getCollisionShape(this.level, p.above(i)).isEmpty()) {
+                        free++;
+                    } else {
+                        break;
+                    }
+                }
+                if (free < 4) {
+                    extra += (4 - free) * 0.6F;
+                }
+                if (this.level.getBlockState(p).getBlock() instanceof TrapDoorBlock || this.level.getBlockState(p.below()).getBlock() instanceof TrapDoorBlock) {
+                    extra += 6.0F;
+                }
+                if (!this.level.getFluidState(p).isEmpty()) {
+                    extra += 3.0F;
+                }
+                n.costMalus += extra;
+            }
+            return n;
         }
     }
 
@@ -324,6 +375,15 @@ public class LongMan extends PathfinderMob {
     public void hunt(ServerPlayer p) {
         target = p.getUUID();
         setState(CHASE);
+        jumpscare(p);
+    }
+
+    /** The moment the chase starts: a scream, a flash of darkness and a lurch of nausea. */
+    private void jumpscare(ServerPlayer p) {
+        p.playNotifySound(Registry.SCREECH.get(), SoundSource.HOSTILE, 1.5F, 0.5F);
+        p.playNotifySound(net.minecraft.sounds.SoundEvents.WARDEN_ROAR, SoundSource.HOSTILE, 1.0F, 0.6F);
+        p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 40, 0, false, false, false));
+        p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 60, 0, false, false, false));
     }
 
     private ServerPlayer targetPlayer() {
@@ -361,6 +421,12 @@ public class LongMan extends PathfinderMob {
         life++;
         stateTicks++;
         ServerPlayer tp = targetPlayer();
+        if (leapCooldown > 0) {
+            leapCooldown--;
+        }
+        if (leaping) {
+            stepLeap();
+        }
         updateHeight();
 
         switch (state()) {
@@ -385,6 +451,16 @@ public class LongMan extends PathfinderMob {
         }
         if (state() == CHASE && tickCount % 100 == 0) {
             playSound(Registry.GROAN.get(), 1.6F, 0.7F + random.nextFloat() * 0.2F);
+        }
+        if (level() instanceof ServerLevel dl && state() != IDLE && state() != CRY) {
+            if (tickCount % 3 == 0) {
+                dl.sendParticles(ParticleTypes.SQUID_INK, getX(), getY() + 0.2, getZ(), 1, 0.4, 0.1, 0.4, 0.01);
+            }
+            if (tp != null && tickCount % 20 == 0 && distanceToSqr(tp) < 20.0 * 20.0) {
+                double dd = distanceTo(tp);
+                float vol = (float) Mth.clamp(1.3 - dd / 20.0, 0.1, 1.2);
+                tp.playNotifySound(Registry.HEARTBEAT.get(), SoundSource.HOSTILE, vol, state() == CHASE ? 1.5F : 0.9F);
+            }
         }
     }
 
@@ -451,6 +527,11 @@ public class LongMan extends PathfinderMob {
                 ahead = Math.min(ahead, clearanceAt(level(), this, getX() + dir.x * d, getY() + 0.3, getZ() + dir.z * d, FULL));
             }
         }
+        // indoors he is only 4 blocks tall; outside, or wherever there is room for all 7, he stands full height
+        boolean indoors = !level().canSeeSky(BlockPos.containing(getX(), getY() + 1.0, getZ()));
+        if (indoors && here < FULL - 0.01F) {
+            want = Math.min(want, 4.0F);
+        }
         float target = Mth.clamp(Math.min(want, ahead), MIN, FULL);
         if (cur > here + 0.02F) {
             cur = Math.max(here, MIN); // never be inside the ceiling
@@ -470,7 +551,7 @@ public class LongMan extends PathfinderMob {
 
     @Override
     public void travel(Vec3 input) {
-        if (waitingToBend && !level().isClientSide) {
+        if (waitingToBend && !leaping && !level().isClientSide) {
             super.travel(Vec3.ZERO);
             return;
         }
@@ -524,19 +605,132 @@ public class LongMan extends PathfinderMob {
     }
 
     private void openDoorsAhead() {
-        Vec3 dir = heading();
-        if (dir.lengthSqr() == 0.0) {
-            return;
+        List<BlockPos> look = new java.util.ArrayList<>();
+        Path path = getNavigation().getPath();
+        if (path != null && !path.isDone()) {
+            int i0 = path.getNextNodeIndex();
+            for (int i = i0; i < Math.min(path.getNodeCount(), i0 + 4); i++) {
+                Node n = path.getNode(i);
+                look.add(new BlockPos(n.x, n.y, n.z));
+            }
         }
-        for (double d : new double[] {0.9, 1.5}) {
-            BlockPos base = BlockPos.containing(getX() + dir.x * d, getY() + 0.2, getZ() + dir.z * d);
-            for (int dy = 0; dy < 2; dy++) {
+        Vec3 dir = heading();
+        if (dir.lengthSqr() > 0.0) {
+            for (double d : new double[] {0.9, 1.6, 2.4}) {
+                look.add(BlockPos.containing(getX() + dir.x * d, getY() + 0.2, getZ() + dir.z * d));
+            }
+        }
+        for (BlockPos base : look) {
+            for (int dy = -1; dy < 3; dy++) {
                 BlockPos q = base.above(dy);
                 BlockState s = level().getBlockState(q);
                 if (s.getBlock() instanceof DoorBlock doorBlock && s.getBlock() != Blocks.IRON_DOOR && !s.getValue(DoorBlock.OPEN)) {
                     doorBlock.setOpen(this, level(), s, q, true);
+                } else if (dy <= 0 && s.getBlock() instanceof TrapDoorBlock && s.getValue(TrapDoorBlock.OPEN)
+                        && s.getBlock() != Blocks.IRON_TRAPDOOR) {
+                    // shut it before he gets there, so it is flat ground and cannot swing under him
+                    level().setBlock(q, s.setValue(TrapDoorBlock.OPEN, false), 3);
+                    level().playSound(null, q, SoundEvents.WOODEN_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.0F, 0.8F);
                 }
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ leaping across water and gaps
+
+    private boolean leaping = false;
+    private int leapT = 0;
+    private int leapTotal = 0;
+    private Vec3 leapFrom = Vec3.ZERO;
+    private Vec3 leapTo = Vec3.ZERO;
+    private int leapCooldown = 0;
+    private int stuckTicks = 0;
+    private Vec3 lastStuckPos = Vec3.ZERO;
+
+    private boolean solidFloorAt(double x, double y, double z) {
+        BlockPos below = BlockPos.containing(x, y - 0.1, z);
+        BlockState bs = level().getBlockState(below);
+        return bs.blocksMotion() && level().getFluidState(below.above()).isEmpty() && level().getFluidState(below).isEmpty()
+                && level().noCollision(new AABB(x - 0.4, y + 0.05, z - 0.4, x + 0.4, y + 1.5, z + 0.4));
+    }
+
+    /** Called while chasing: when walking cannot get him closer (water, a ravine), he jumps to the far side, up to 30 blocks. */
+    private void maybeLeap(Vec3 goal) {
+        if (leaping || leapCooldown > 0 || !onGround()) {
+            return;
+        }
+        if (position().distanceToSqr(lastStuckPos) < 0.04) {
+            stuckTicks++;
+        } else {
+            stuckTicks = 0;
+            lastStuckPos = position();
+        }
+        Path path = getNavigation().getPath();
+        boolean noRoute = path == null || path.isDone() || !path.canReach();
+        if (!noRoute && stuckTicks < 25) {
+            return;
+        }
+        Vec3 flat = new Vec3(goal.x - getX(), 0.0, goal.z - getZ());
+        double dist = flat.length();
+        if (dist < 5.0) {
+            return;
+        }
+        Vec3 dir = flat.scale(1.0 / dist);
+        Vec3 best = null;
+        boolean gapSeen = false;
+        for (int d = 2; d <= 30; d++) {
+            double x = getX() + dir.x * d;
+            double z = getZ() + dir.z * d;
+            Vec3 landing = null;
+            for (int dy = 8; dy >= -10; dy--) {
+                double y = Math.floor(getY()) + dy;
+                if (solidFloorAt(x, y, z)) {
+                    landing = new Vec3(x, y, z);
+                    break;
+                }
+            }
+            if (landing == null || Math.abs(landing.y - getY()) > 8.0) {
+                gapSeen = true;
+                continue;
+            }
+            if (!level().getFluidState(BlockPos.containing(x, landing.y - 0.5, z)).isEmpty()) {
+                gapSeen = true;
+                continue;
+            }
+            if (gapSeen && landing.distanceToSqr(goal.x, landing.y, goal.z) < dist * dist - 16.0) {
+                best = landing;                       // the far shore
+                break;
+            }
+        }
+        if (best == null) {
+            return;
+        }
+        leaping = true;
+        leapT = 0;
+        leapFrom = position();
+        leapTo = best;
+        double horiz = Math.sqrt((best.x - getX()) * (best.x - getX()) + (best.z - getZ()) * (best.z - getZ()));
+        leapTotal = (int) Mth.clamp(10 + horiz * 0.6, 12, 34);
+        getNavigation().stop();
+        level().playSound(null, getX(), getY(), getZ(), SoundEvents.WARDEN_ROAR, SoundSource.HOSTILE, 1.2F, 1.4F);
+    }
+
+    private void stepLeap() {
+        leapT++;
+        double t = (double) leapT / leapTotal;
+        double g = 0.08;
+        double T = leapTotal;
+        double vy0 = (leapTo.y - leapFrom.y) / T + 0.5 * g * T;
+        double nx = leapFrom.x + (leapTo.x - leapFrom.x) * t;
+        double nz = leapFrom.z + (leapTo.z - leapFrom.z) * t;
+        double ny = leapFrom.y + vy0 * leapT - 0.5 * g * leapT * leapT;
+        setDeltaMovement(nx - getX(), ny - getY(), nz - getZ());
+        hurtMarked = true;
+        fallDistance = 0.0F;
+        if (leapT >= leapTotal) {
+            leaping = false;
+            leapCooldown = 60;
+            setDeltaMovement(Vec3.ZERO);
         }
     }
 
@@ -752,10 +946,13 @@ public class LongMan extends PathfinderMob {
             return;
         }
         lookAtPlayer(p);
-        if (tickCount % 8 == 0 || getNavigation().isDone()) {
+        if (!leaping && (tickCount % 8 == 0 || getNavigation().isDone())) {
             walkTo(p.getX(), p.getY(), p.getZ(), 1.45);
         }
         openDoorsAhead();
+        if (tickCount % 5 == 0) {
+            maybeLeap(p.position());
+        }
         double reach = 2.0 + Math.min(1.6, bodyHeight() * 0.3);
         if (distanceTo(p) < reach && Math.abs(p.getY() - getY()) < 4.0) {
             victim = p.getUUID();

@@ -34,7 +34,8 @@ public final class Registry {
 
     // blocks and items
     public static final RegistryObject<Block> CLOSET = BLOCKS.register("closet", () -> new ClosetBlock(
-            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F, 3.0F).sound(SoundType.WOOD).noOcclusion()));
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F, 3.0F).sound(SoundType.WOOD).noOcclusion()
+                    .isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false)));
     public static final RegistryObject<Block> MARKER = BLOCKS.register("manor_marker", () -> new ManorMarkerBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F, 3.0F).sound(SoundType.WOOD)));
     public static final RegistryObject<Item> CLOSET_ITEM = ITEMS.register("closet",

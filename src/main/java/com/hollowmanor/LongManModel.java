@@ -212,6 +212,18 @@ public class LongManModel extends EntityModel<LongMan> {
         head.yRot = lookYaw + P[8] + Mth.sin(t * 0.05F) * 0.9F * wSearch;
         head.zRot = P[7] + Mth.sin(t * 0.03F) * 0.04F * P[11];
         head.xRot -= Mth.sin(t * 0.9F) * 0.03F * wCry;
+        {
+            float hunt = Math.min(1.0F, e.weights[LongMan.CHASE] + e.weights[LongMan.STALK] * 0.6F + e.weights[LongMan.WATCH] * 0.4F);
+            float r1 = Mth.sin(Mth.floor(t / 3.0F) * 12.9898F) * 43758.5453F;
+            r1 -= Mth.floor(r1);
+            float r2 = Mth.sin(Mth.floor(t / 5.0F) * 78.233F) * 24634.6345F;
+            r2 -= Mth.floor(r2);
+            if (r1 > 0.8F) {
+                head.zRot += (r1 - 0.9F) * 3.2F * hunt;
+                head.yRot += (r2 - 0.5F) * 0.9F * hunt;
+            }
+            head.xRot += (r2 > 0.9F ? 0.25F : 0.0F) * hunt;
+        }
         // the hair always hangs straight down whatever he is doing, and stirs as if in a draught
         float comp = -(torso.xRot + neck.xRot + head.xRot);
         float stir = Mth.sin(t * 0.045F) * 0.05F + limbSwingAmount * 0.25F;

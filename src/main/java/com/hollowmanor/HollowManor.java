@@ -14,6 +14,7 @@ public class HollowManor {
         Registry.register(bus);
         MinecraftForge.EVENT_BUS.register(new Haunting());
         MinecraftForge.EVENT_BUS.register(new Hiding());
+        MinecraftForge.EVENT_BUS.register(new TrapGuard());
         MinecraftForge.EVENT_BUS.register(new DayCycle());
         MinecraftForge.EVENT_BUS.register(new Commands());
     }

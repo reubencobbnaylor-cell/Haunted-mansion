@@ -75,6 +75,46 @@ public final class ClientEffects {
         if (p.hasEffect(Registry.HANGING.get())) {
             event.setRoll(180.0F + Mth.sin(p.tickCount * 0.12F) * 3.0F);
         }
+        float dread = dread(p);
+        if (dread > 0.0F) {
+            float t = p.tickCount + (float) event.getPartialTick();
+            event.setPitch(event.getPitch() + Mth.sin(t * 1.7F) * 1.4F * dread);
+            event.setYaw(event.getYaw() + Mth.sin(t * 2.3F + 1.0F) * 1.4F * dread);
+            event.setRoll(event.getRoll() + Mth.sin(t * 1.1F) * 2.0F * dread);
+        }
+    }
+
+    /** 0..1: how close the nearest awake Long Man is. */
+    static float dread(LocalPlayer p) {
+        float best = 0.0F;
+        for (LongMan m : p.level().getEntitiesOfClass(LongMan.class, p.getBoundingBox().inflate(22.0))) {
+            if (m.state() == LongMan.IDLE || m.state() == LongMan.CRY) {
+                continue;
+            }
+            float d = 1.0F - (float) (m.distanceTo(p) / 22.0);
+            d = d * d * (m.state() == LongMan.CHASE ? 1.0F : 0.5F);
+            best = Math.max(best, d);
+        }
+        return Mth.clamp(best, 0.0F, 1.0F);
+    }
+
+    @SubscribeEvent
+    public static void onVignette(RenderGuiEvent.Pre event) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) {
+            return;
+        }
+        float dread = dread(p);
+        if (dread < 0.05F) {
+            return;
+        }
+        GuiGraphics g = event.getGuiGraphics();
+        int w = g.guiWidth();
+        int h = g.guiHeight();
+        int a = (int) (dread * 150) << 24;
+        int edge = Math.max(w, h) / 4;
+        g.fillGradient(0, 0, w, edge, a, 0);
+        g.fillGradient(0, h - edge, w, h, 0, a);
     }
 
     /** Opening the inventory: a clear note in the corner that you are haunted, and how badly. */
@@ -98,6 +138,15 @@ public final class ClientEffects {
         int w = mc.font.width(text);
         g.fill(4, 4, 12 + w, 18, 0xAA000000);
         g.drawString(mc.font, text, 8, 7, 0xFFB070E0, true);
+    }
+
+    /** The local player lies flat under a bed too (the server's pose is overwritten by the client's own tick otherwise). */
+    @SubscribeEvent
+    public static void onClientTick(net.minecraftforge.event.TickEvent.PlayerTickEvent event) {
+        if (event.phase == net.minecraftforge.event.TickEvent.Phase.END && event.player.level().isClientSide
+                && event.player.getVehicle() instanceof HideSeat seat && seat.kind() == 0) {
+            event.player.setPose(net.minecraft.world.entity.Pose.SWIMMING);
+        }
     }
 
     @SubscribeEvent

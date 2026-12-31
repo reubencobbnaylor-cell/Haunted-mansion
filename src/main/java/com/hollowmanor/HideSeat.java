@@ -84,6 +84,23 @@ public class HideSeat extends Entity {
         return exit != null ? exit : super.getDismountLocationForPassenger(passenger);
     }
 
+    /** The rider stands (closet) or lies flat (bed) instead of sitting. */
+    public boolean shouldRiderSit() {
+        return false;
+    }
+
+    /** Keeps the hiding player's body lined up with the seat, so they lie along the bed or face out of the closet. */
+    @Override
+    public void onPassengerTurned(Entity passenger) {
+        float limit = kind() == 0 ? 80.0F : 55.0F;
+        passenger.setYBodyRot(getYRot());
+        float d = net.minecraft.util.Mth.wrapDegrees(passenger.getYRot() - getYRot());
+        float c = net.minecraft.util.Mth.clamp(d, -limit, limit);
+        passenger.yRotO += c - d;
+        passenger.setYRot(passenger.getYRot() + c - d);
+        passenger.setYHeadRot(passenger.getYRot());
+    }
+
     @Override
     public boolean isPickable() {
         return false;

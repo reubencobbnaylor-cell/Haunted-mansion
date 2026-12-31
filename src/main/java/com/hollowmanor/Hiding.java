@@ -37,6 +37,7 @@ public class Hiding {
         Vec3 exit;
         int kind;
         int deadline;
+        float yaw;
     }
 
     private static final Map<UUID, Pending> PENDING = new HashMap<>();
@@ -65,7 +66,10 @@ public class Hiding {
                 pend = new Pending();
                 pend.spot = head;
                 pend.kind = 0;
-                pend.seat = Vec3.atBottomCenterOf(head);
+                Direction bf = st.getValue(BedBlock.FACING);
+                BlockPos foot = head.relative(bf.getOpposite());
+                pend.seat = new Vec3((head.getX() + foot.getX()) / 2.0 + 0.5, head.getY() + 0.02, (head.getZ() + foot.getZ()) / 2.0 + 0.5);
+                pend.yaw = bf.getOpposite().toYRot();
             }
         } else if (st.getBlock() instanceof ClosetBlock) {
             BlockPos origin = ClosetBlock.origin(st, pos);
@@ -84,7 +88,10 @@ public class Hiding {
                         break;
                     }
                 }
-                pend.seat = Vec3.atBottomCenterOf(use);
+                Direction front = st.getValue(ClosetBlock.FACING);
+                Vec3 c = Vec3.atBottomCenterOf(use);
+                pend.seat = c.add(-front.getStepX() * 0.12, 0.0, -front.getStepZ() * 0.12);   // stand a little behind the doors
+                pend.yaw = front.toYRot();
             }
         } else {
             return;
@@ -159,17 +166,24 @@ public class Hiding {
         if (event.getServer().getTickCount() % 20 == 0) {
             for (ServerPlayer sp : event.getServer().getPlayerList().getPlayers()) {
                 if (isHidden(sp)) {
-                    sp.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 60, 0, true, false, false));
                     sp.displayClientMessage(Component.literal("\u00a77Hiding. Sneak to come out."), true);
                 }
             }
         }
     }
 
+    /** Lying under a bed: the pose is forced every tick, after the player's own tick has tried to stand them up. */
+    @SubscribeEvent
+    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.player.getVehicle() instanceof HideSeat seat && seat.kind() == 0) {
+            event.player.setPose(net.minecraft.world.entity.Pose.SWIMMING);
+        }
+    }
+
     private static void mount(ServerPlayer sp, Pending p) {
         ServerLevel level = sp.serverLevel();
         HideSeat seat = new HideSeat(Registry.HIDE_SEAT.get(), level);
-        seat.moveTo(p.seat.x, p.seat.y, p.seat.z, sp.getYRot(), 0.0F);
+        seat.moveTo(p.seat.x, p.seat.y, p.seat.z, p.yaw, 0.0F);
         seat.spot = p.spot;
         seat.exit = p.exit;
         seat.setKind(p.kind);
